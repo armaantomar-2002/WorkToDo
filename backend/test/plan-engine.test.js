@@ -57,7 +57,7 @@ test('routine walk 6-7 is kept daily, but a higher-scoring emergency takes the s
 
 test('weekly routine only on the chosen ISO weekdays (Mon=1)', () => {
   const plan = buildPlan({ now: '2026-12-03T22:00', horizonDays: 14, tasks: [T({ id: 'g', title: 'Gym', durationMin: 60, routine: { type: 'weekly', days: [1, 3] } })] });
-  assert.ok(plan.blocks.length >= 3);
+  assert.ok(plan.blocks.length >= 1 && plan.blocks.length <= 2); // routines are planned one week ahead only
   for (const b of plan.blocks) { const wd = new Date(b.start.slice(0, 10) + 'T00:00:00Z').getUTCDay(); assert.ok(wd === 1 || wd === 3, b.start); }
 });
 
@@ -115,4 +115,17 @@ test('a dropped slot is not proposed again for that task (but stays free for oth
   const avoid = [{ taskId: 'a', start: '2026-12-04T09:00', end: '2026-12-04T10:00' }];
   const plan = buildPlan({ now: '2026-12-04T09:00', avoid, tasks: [T({ id: 'a', title: 'A', score: 0.9 }), T({ id: 'b', title: 'B', score: 0.1 })] });
   assert.deepEqual(mine(plan, 'a'), ['12-04T10:00>11:00']); assert.deepEqual(mine(plan, 'b'), ['12-04T09:00>10:00']);
+});
+
+test('default waking window starts at 08:00 and routines are limited to 7 days', () => {
+  const plan = buildPlan({ now: '2026-12-04T05:00', horizonDays: 14, tasks: [T({ id: 'm', title: 'Reply to mails', durationMin: 30, priority: 'Low', score: 0.1 }), T({ id: 'g', title: 'Gym', durationMin: 45, routine: { type: 'daily' } })] });
+  assert.ok(plan.blocks.every((b) => b.start.slice(11) >= '08:00')); // nothing before the waking window
+  assert.equal(plan.blocks.filter((b) => b.taskId === 'g').length, 7);
+});
+
+test('a leftover shorter than the minimum session is merged into the previous session', () => {
+  const plan = buildPlan({ now: '2026-12-04T08:00', horizonDays: 14, tasks: [T({ id: 's', title: 'Study', durationMin: 240, splittable: true, minSession: 45, prefStart: '20:00', prefEnd: '22:00', windowEnd: '2026-12-10' })] });
+  const mins = plan.blocks.filter((b) => b.taskId === 's').map((b) => b.minutes);
+  assert.equal(mins.reduce((a, b) => a + b, 0), 240);
+  assert.ok(mins.every((m) => m >= 45), mins.join(','));
 });

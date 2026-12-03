@@ -170,6 +170,6 @@ describe('stale flag and views', () => {
   });
   test('routine task: one block per day in the horizon, at the preferred time', async () => {
     await flex(A, 'Walk', 60, { routine: 'daily', preferredStart: '06:00', preferredEnd: '07:00' });
-    const res = await plan.generate(A); assert.ok(res.proposals.length >= 13); assert.ok(res.proposals.every((b) => b.start.slice(11) === '06:00' && b.routine));
+    const res = await plan.generate(A); assert.ok(res.proposals.length >= 6 && res.proposals.length <= 7); assert.ok(res.proposals.every((b) => b.start.slice(11) === '06:00' && b.routine));
   });
 });

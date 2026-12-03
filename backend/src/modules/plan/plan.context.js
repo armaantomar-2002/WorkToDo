@@ -3,7 +3,7 @@ const { toWall, fromWall, nowWall, safeZone, formatDateOnly } = require('../plan
 const { PRIORITY } = require('../scheduler/planner');
 
 const ACTIVE = ['Pending', 'In Progress'];
-const DAY_START = '06:00'; const DAY_END = '23:00'; // outer bounds of a planned day (sleep time is never planned)
+const DAY_START = '08:00'; const DAY_END = '22:00'; // default waking window: tasks without a preferred time are planned inside it (a preferred range may reach outside)
 const DEFAULT_CATEGORY = 22; // "Errand": neutral stand-in for tasks created before categories existed
 
 /** Everything the planner needs, scoped to ONE user, in planner form. Pure reads (safe on a transaction client). */

@@ -19,6 +19,7 @@
 const { DAY, dayNumberOf, dateKeyOf, weekdayOf, toAbs, fromAbs, hhmm, subtractIntervals, mergeIntervals } = require('./time');
 
 const STEP = 5;
+const ROUTINE_DAYS = 7;
 const ceilStep = (n) => Math.ceil(n / STEP) * STEP;
 const PRIORITY = { Critical: 5, High: 4, Medium: 3, Low: 1 };
 const isoWeekday = (dayNumber) => { const w = weekdayOf(dayNumber); return w === 0 ? 7 : w; };
@@ -30,7 +31,7 @@ function normaliseConfig(input) {
   const now = ceilStep(toAbs(input.now));
   const horizonDays = Math.min(Math.max(Math.trunc(input.horizonDays ?? 14), 1), 90);
   const today = Math.floor(now / DAY);
-  return { now, today, lastDay: today + horizonDays - 1, dayStart: hhmm(input.dayStart ?? '06:00'), dayEnd: hhmm(input.dayEnd ?? '22:00') };
+  return { now, today, lastDay: today + horizonDays - 1, dayStart: hhmm(input.dayStart ?? '08:00'), dayEnd: hhmm(input.dayEnd ?? '22:00') };
 }
 
 /** Fixed anchors. Overlapping fixed tasks: higher priority keeps the slot; the other is reported as a conflict (still shown, decided by the user). */
@@ -103,7 +104,7 @@ function buildPlan(input) {
     const base = { t, id: t.id, title: t.title, score: t.score, prio: t.prio, splittable: !!t.splittable, minSession: Math.max(STEP, Math.min(t.minSession ?? dur, dur)), pref, earliest: Math.max(cfg.now, winStart), limit: dl.limit, hard: dl.hard, why: dl.why };
     if (t.routine && t.routine.type && t.routine.type !== 'none') {
       const days = t.routine.type === 'daily' ? null : new Set(t.routine.days ?? []);
-      for (let d = cfg.today; d <= cfg.lastDay; d++) {
+      for (let d = cfg.today; d <= Math.min(cfg.lastDay, cfg.today + ROUTINE_DAYS - 1); d++) { // routines are shown one week ahead only
         if (days && !days.has(isoWeekday(d))) continue;
         const ds = d * DAY; const de = ds + DAY;
         if (t.windowStart && ds + DAY <= winStart) continue;
@@ -121,11 +122,13 @@ function buildPlan(input) {
   // moved accepted blocks: their time must be found again (reported as a before -> after change, never applied silently)
   jobs.sort((a, b) => b.score - a.score || b.prio - a.prio || a.limit - b.limit || (a.key < b.key ? -1 : 1));
 
-  function freeIn(lo, hi, job) {
+  function freeIn(lo, hi, job, mode) {
     const out = []; const mine = job ? avoid.filter((a) => a.taskId === job.id) : [];
     for (let d = Math.floor(lo / DAY); d <= Math.floor((hi - 1) / DAY) && d <= cfg.lastDay; d++) {
       if (d < cfg.today) continue;
-      const s = Math.max(d * DAY + cfg.dayStart, lo); const e = Math.min(d * DAY + cfg.dayEnd, hi);
+      const ws = job && job.pref && mode === 'pref' ? Math.min(cfg.dayStart, job.pref.s) : cfg.dayStart; // a preferred range may reach outside the default waking window
+      const we = job && job.pref && mode === 'pref' ? Math.max(cfg.dayEnd, job.pref.e) : cfg.dayEnd;
+      const s = Math.max(d * DAY + ws, lo); const e = Math.min(d * DAY + we, hi);
       if (e > s) out.push(...subtractIntervals([{ start: s, end: e }], [...busy(), ...mine]).map((x) => ({ ...x, day: d })));
     }
     return out;
@@ -145,7 +148,7 @@ function buildPlan(input) {
         : (job.pref ? [{ mode: 'pref', cap: Infinity }, { mode: 'any', cap: Infinity }] : [{ mode: 'any', cap: Infinity }]);
     for (const pass of passes) {
       const perDay = new Map();
-      for (const f of freeIn(lo, hi, job)) {
+      for (const f of freeIn(lo, hi, job, pass.mode)) {
         if (missing <= 0) break;
         const taken = perDay.get(f.day) ?? 0;
         let s = f.start; let e = f.end;
@@ -162,6 +165,7 @@ function buildPlan(input) {
         const room = e - s;
         if (!job.splittable) { if (room < missing) continue; place(job, s, s + missing, pass.mode, late); missing = 0; break; }
         let take = Math.min(room, missing, pass.cap - taken);
+        if (take < missing && missing - take < job.minSession && room >= missing) take = missing; // a leftover shorter than the minimum session is merged into this one
         if (take < job.minSession && take < missing) continue; // too short to be a useful session
         if (take <= 0) continue;
         place(job, s, s + take, pass.mode, late); perDay.set(f.day, taken + take); missing -= take;
