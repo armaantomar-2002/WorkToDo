@@ -15,11 +15,12 @@ function createUsersService({ prisma }) {
     getUser,
     async getMe(userId) { return toPublicUser(await getUser(userId)); },
 
-    async updateMe(userId, { fullName, email, currentPassword }) {
-      if (fullName === undefined && email === undefined) throw nothingToUpdate();
+    async updateMe(userId, { fullName, email, currentPassword, profession }) {
+      if (fullName === undefined && email === undefined && profession === undefined) throw nothingToUpdate();
       const user = await getUser(userId);
       const data = {};
       if (fullName !== undefined) data.fullName = fullName;
+      if (profession !== undefined) data.profession = profession;
       if (email !== undefined && email !== user.email) {
         if (!currentPassword || !(await verifyPassword(user.passwordHash, currentPassword))) {
           throw new AppError({ status: 403, code: 'invalid_current_password', message: 'Current password is required to change your email address' });

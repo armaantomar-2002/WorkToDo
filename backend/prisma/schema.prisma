@@ -15,6 +15,12 @@ model User {
   passwordHash        String               @db.VarChar(255)
   isEmailVerified     Boolean              @default(false)
   isActive            Boolean              @default(true)
+  /// student | employee | business | freelancer | other. Used only for default suggestions, never for ranking.
+  profession          String?              @db.VarChar(12)
+  /// Last generated plan's side data (scores, unscheduled, notes, stale flag). Only used by the planner.
+  planMeta            Json?
+  planBlocks          PlanBlock[]
+  planFeedback        PlanFeedback[]
   createdAt           DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime             @updatedAt @db.Timestamptz(3)
   preferences         UserPreferences?
@@ -112,6 +118,24 @@ model Task {
   /// Fixed-time task: the linked Appointment is the ONLY source of its date and start/end time (never duplicated here). NULL = flexible task.
   appointmentId            String?                   @unique @db.Uuid
   appointment              Appointment?              @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  /// 'fixed' | 'flexible'. Fixed = exact slot owned by the Appointment; never moved.
+  kind                     String                    @default("flexible") @db.VarChar(8)
+  /// 1..38 (see src/constants/categories.json); feeds the ML model.
+  categoryId               Int?
+  /// Preferred time range "HH:MM" (soft: the scheduler may run past the end if the task is longer).
+  preferredStart           String?                   @db.VarChar(5)
+  preferredEnd             String?                   @db.VarChar(5)
+  /// true = hard deadline (never scheduled after it), false = soft.
+  strictDeadline           Boolean                   @default(false)
+  /// 'none' | 'daily' | 'weekly' (routine tasks are soft: a higher-scoring task takes their slot).
+  routine                  String                    @default("none") @db.VarChar(8)
+  /// ISO weekdays 1=Mon..7=Sun for weekly routines.
+  routineDays              Int[]                     @default([])
+  /// "Prepare for": the exam/event task this task must finish before.
+  prepareForTaskId         String?                   @db.Uuid
+  prepareForTask           Task?                     @relation("PrepareFor", fields: [prepareForTaskId], references: [id], onDelete: SetNull)
+  preparedBy               Task[]                    @relation("PrepareFor")
+  planBlocks               PlanBlock[]
   user                     User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
   scheduledBlocks          ScheduledBlock[]
   postponements            TaskPostponement[]
@@ -415,5 +439,43 @@ model TaskPostponement {
   task                  Task      @relation(fields: [taskId, userId], references: [id, userId], onDelete: Cascade)
 
   @@index([taskId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model PlanBlock {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  taskId         String    @db.Uuid
+  startAt        DateTime  @db.Timestamp(0)
+  endAt          DateTime  @db.Timestamp(0)
+  status         String    @default("proposed") @db.VarChar(10)
+  partIndex      Int       @default(1)
+  partCount      Int       @default(1)
+  tag            String    @default("proposed") @db.VarChar(12)
+  reason         String    @default("") @db.VarChar(300)
+  mlScore        Float?
+  changed        Boolean   @default(false)
+  movedFromStart DateTime? @db.Timestamp(0)
+  movedFromEnd   DateTime? @db.Timestamp(0)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task           Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, startAt])
+  @@index([taskId])
+}
+
+model PlanFeedback {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  taskId    String?   @db.Uuid
+  action    String    @db.VarChar(12)
+  startAt   DateTime? @db.Timestamp(0)
+  endAt     DateTime? @db.Timestamp(0)
+  detail    Json?
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, createdAt])
 }

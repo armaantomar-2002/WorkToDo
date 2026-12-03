@@ -38,6 +38,24 @@ function createTasksService({ prisma, now = () => new Date(), appointments }) {
     if (!t) throw notFound();
     return t;
   };
+  /** "Prepare for" must point to one of the user's own open tasks, never to itself or to a task that prepares for this one. */
+  async function checkPrepareFor(userId, selfId, targetId) {
+    if (!targetId) return;
+    const bad = (message) => new AppError({ status: 422, code: 'validation_error', message: 'Request validation failed', errors: [{ field: 'prepareForTaskId', message }] });
+    if (selfId && targetId === selfId) throw bad('a task cannot prepare for itself');
+    const target = await prisma.task.findFirst({ where: { id: targetId, userId, deletedAt: null } });
+    if (!target) throw bad('choose one of your own tasks');
+    if (selfId && target.prepareForTaskId === selfId) throw bad('that task already prepares for this one');
+  }
+  /** Conflicting fixed tasks with who would keep the slot (higher priority wins; ties: the one added first). */
+  async function describeConflicts(userId, created, overlapping) {
+    if (!overlapping || !overlapping.length) return [];
+    const others = await prisma.task.findMany({ where: { userId, deletedAt: null, appointmentId: { in: overlapping.map((o) => o.id) } } });
+    return others.map((o) => {
+      const mineWins = created.importanceRank < o.importanceRank;
+      return { withTaskId: o.id, withTitle: o.taskName, winnerTaskId: mineWins ? created.id : o.id, message: mineWins ? `This overlaps "${o.taskName}". Your new task has the higher priority, so it keeps the slot and "${o.taskName}" will be flagged: Conflict, your decision.` : `This overlaps "${o.taskName}", which has the same or higher priority. It keeps the slot and this task will be flagged: Conflict, your decision.` };
+    });
+  }
   const statusFields = (status, previous) => ({
     status,
     completedAt: status === 'Completed' ? (previous === 'Completed' ? undefined : now()) : null,
@@ -56,6 +74,7 @@ function createTasksService({ prisma, now = () => new Date(), appointments }) {
 
     async create(userId, input) {
       const { fixedTime, ...fields } = input;
+      await checkPrepareFor(userId, null, fields.prepareForTaskId);
       const data = toDbDates({ ...fields, importanceRank: IMPORTANCE_RANK[fields.importance] });
       if (!fixedTime) {
         const created = await prisma.task.create({ data: { ...data, userId, completedAt: fields.status === 'Completed' ? now() : null }, include: INCLUDE });
@@ -65,10 +84,11 @@ function createTasksService({ prisma, now = () => new Date(), appointments }) {
       if (!appointments) throw new AppError({ status: 500, code: 'internal_error', message: 'Fixed-time tasks are not available.' });
       return prisma.$transaction(async (tx) => {
         await lockUser(tx, userId);
-        const { appointment } = await appointments.createTx(tx, userId, { title: fields.taskName, description: fields.description ?? null, location: null, startAt: fixedTime.startAt, endAt: endOf(fixedTime.startAt, fixedTime.durationMinutes),
+        const { appointment, conflicts } = await appointments.createTx(tx, userId, { title: fields.taskName, description: fields.description ?? null, location: null, startAt: fixedTime.startAt, endAt: endOf(fixedTime.startAt, fixedTime.durationMinutes),
           preparationBufferMinutes: 0, travelBufferMinutes: 0, importance: fields.importance, consequenceOfDelay: fields.consequenceOfDelay });
         const created = await tx.task.create({ data: { ...data, userId, appointmentId: appointment.id, completedAt: fields.status === 'Completed' ? now() : null }, include: INCLUDE });
-        return toPublicTask(created);
+        // Overlapping fixed tasks are allowed: the higher priority keeps the slot (decided by the planner). The caller gets a warning right away.
+        return { ...toPublicTask(created), conflicts: await describeConflicts(userId, created, conflicts) };
       });
     },
 
@@ -76,6 +96,7 @@ function createTasksService({ prisma, now = () => new Date(), appointments }) {
       const existing = await find(userId, id);
       const asApi = toPublicTask(existing);
       const { patch, fixedTime } = updateInput(body, asApi);
+      if (patch.prepareForTaskId !== undefined) await checkPrepareFor(userId, id, patch.prepareForTaskId);
       const data = toDbDates({ ...patch });
       if (patch.importance) data.importanceRank = IMPORTANCE_RANK[patch.importance];
       if (patch.status) Object.assign(data, statusFields(patch.status, existing.status));

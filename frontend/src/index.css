@@ -39,3 +39,26 @@
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+/* ---- Black flip clock (approved design) ---- */
+.flip { --w: 84px; --h: 98px; --fs: 60px; --wm: 112px; --wy: 132px; --fw: 44px; }
+.flip.sm { --w: 58px; --h: 72px; --fs: 42px; --wm: 80px; --wy: 92px; --fw: 30px; }
+@media (max-width: 420px) { .flip.sm { --w: 46px; --h: 58px; --fs: 34px; --wm: 64px; --wy: 74px; --fw: 24px; } }
+.flip-tile { position: relative; width: var(--w); height: var(--h); perspective: 400px; font-variant-numeric: tabular-nums; }
+.flip-tile.wm { width: var(--wm); } .flip-tile.wy { width: var(--wy); }
+.flip-half { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; color: #f4f4f2; font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 700; font-size: var(--fs); line-height: var(--h); text-align: center; backface-visibility: hidden; }
+.flip-tile.wm .flip-half, .flip-tile.wy .flip-half { font-size: calc(var(--fs) * 0.62); }
+.flip-half > span { position: absolute; left: 0; right: 0; }
+.flip-top { top: 0; background: #141414; border-radius: 8px 8px 0 0; border-bottom: 1px solid #000; transform-origin: bottom; }
+.flip-top > span { top: 0; }
+.flip-bot { bottom: 0; background: #1c1c1c; border-radius: 0 0 8px 8px; transform-origin: top; }
+.flip-bot > span { bottom: 0; }
+.flip-top.flap { animation: flip-down 0.28s ease-in forwards; z-index: 3; }
+.flip-bot.flap { animation: flip-up 0.28s ease-out 0.28s both; z-index: 3; transform: rotateX(90deg); }
+@keyframes flip-down { from { transform: rotateX(0deg); } to { transform: rotateX(-90deg); } }
+@keyframes flip-up { from { transform: rotateX(90deg); } to { transform: rotateX(0deg); } }
+.flip-cap { margin-top: 3px; text-align: center; font-size: 9px; letter-spacing: 0.14em; color: rgb(var(--muted)); }
+.flip-colon { display: flex; flex-direction: column; justify-content: center; gap: 12px; height: var(--h); padding: 0 6px; }
+.flip-colon i { display: block; width: 8px; height: 8px; border-radius: 9999px; background: #141414; animation: flip-blink 1s steps(1) infinite; }
+@keyframes flip-blink { 50% { opacity: 0.15; } }
+@media (prefers-reduced-motion: reduce) { .flip-top.flap, .flip-bot.flap { animation: none !important; transform: none !important; } .flip-colon i { animation: none; } }

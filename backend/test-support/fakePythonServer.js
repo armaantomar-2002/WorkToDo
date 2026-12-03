@@ -7,7 +7,7 @@ const net = require('node:net');
 const sendJson = (res, status, body, headers = {}) => { const text = JSON.stringify(body); res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text), ...headers }); res.end(text); };
 const sendRaw = (res, status, raw, headers = {}) => { res.writeHead(status, { 'content-length': Buffer.byteLength(raw), ...headers }); res.end(raw); };
 
-async function startFakePython({ recommend, health } = {}) {
+async function startFakePython({ recommend, rank, health } = {}) {
   const requests = [];
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -17,7 +17,7 @@ async function startFakePython({ recommend, health } = {}) {
       let body; try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
       requests.push({ method: req.method, url: req.url, headers: req.headers, body });
       const path = req.url.split('?')[0];
-      const handler = path === '/recommend' ? recommend : path === '/health' ? health : null;
+      const handler = path === '/recommend' ? recommend : path === '/v2/rank' ? rank : path === '/health' ? health : null;
       if (!handler) return sendJson(res, 404, { error: 'http_error', message: 'Not Found' });
       return handler(req, res, body);
     });

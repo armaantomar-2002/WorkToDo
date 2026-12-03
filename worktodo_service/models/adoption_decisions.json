@@ -1,0 +1,276 @@
+{
+ "temporal": {
+  "task_ranking": {
+   "adopted": true,
+   "rule": "NDCG@5 gain over the best simple baseline (picked on validation) has a user-cluster bootstrap 95% CI above 0 on validation AND test",
+   "gain_test": {
+    "point": 0.02269800315100368,
+    "lo": 0.019765596579208594,
+    "hi": 0.02583445357961385
+   },
+   "baseline": "priority_importance"
+  },
+  "combiner": {
+   "adopted": false,
+   "decision": "NOT ADOPTED: validation shows no reliable gain over the base ranker (needs CI lower bound > 0 and gain >= 0.005 NDCG@5)"
+  },
+  "acceptance (content-only)": {
+   "adopted": false,
+   "baseline": "shown_rank (position only)",
+   "auc_gain_test": {
+    "point": -0.028003730706312457,
+    "ci95": [
+     -0.03254509370868326,
+     -0.02321925410534654
+    ]
+   }
+  },
+  "acceptance (position-aware)": {
+   "adopted": true,
+   "baseline": "shown_rank (position only)",
+   "auc_gain_test": {
+    "point": 0.03231150354062462,
+    "ci95": [
+     0.029995972770992623,
+     0.03462094539694738
+    ]
+   }
+  },
+  "task_completion": {
+   "adopted": true,
+   "baseline": "user_accept_history",
+   "auc_gain_test": {
+    "point": 0.16179762631315298,
+    "ci95": [
+     0.15295397476299025,
+     0.17136324487804755
+    ]
+   }
+  },
+  "interruption_risk": {
+   "adopted": true,
+   "baseline": "planned_minutes",
+   "auc_gain_test": {
+    "point": 0.0721812183982169,
+    "ci95": [
+     0.06867317031192374,
+     0.07560284972161113
+    ]
+   }
+  },
+  "deadline_feasibility": {
+   "adopted": true,
+   "decision": "ADOPTED",
+   "baseline": "slack_ratio",
+   "auc_gain_test": {
+    "point": 0.029542040854084628,
+    "ci95": [
+     0.02082917876052903,
+     0.03701401223719524
+    ]
+   }
+  },
+  "duration_prediction": {
+   "adopted": true,
+   "baseline": "user_history_ratio_x_estimate",
+   "mae_gain_test": {
+    "point": 3.0295516882081044,
+    "lo": 2.59155370578317,
+    "hi": 3.3812756131750348
+   }
+  },
+  "preference_A": {
+   "target_median_start_hour": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 0.41849541971098464,
+     "lo": 0.36740735175028877,
+     "hi": 0.4637517643737611
+    }
+   },
+   "target_morning_share": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 0.03324980445603336,
+     "lo": 0.029685224250599947,
+     "hi": 0.03713950375619313
+    }
+   },
+   "target_short_task_share": {
+    "adopted": false,
+    "mae_gain_vs_persistence": {
+     "point": 0.0017773761119242043,
+     "lo": -0.0029889303001961734,
+     "hi": 0.005929076949202271
+    }
+   },
+   "target_median_active_minutes": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 1.0062441866523728,
+     "lo": 0.6028811750376141,
+     "hi": 1.4780433507803619
+    }
+   },
+   "target_start_hour_change": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 0.4027243276654069,
+     "lo": 0.3552395931121486,
+     "hi": 0.4494006502533011
+    }
+   }
+  },
+  "preference_B": {
+   "content_only (no display rank)": {
+    "adopted_for_ranking": false,
+    "beats_shown_rank": false,
+    "auc": 0.6342380648435091,
+    "baseline_auc": 0.7142954355528217
+   },
+   "position_aware (+display rank)": {
+    "adopted_for_ranking": false,
+    "beats_shown_rank": true,
+    "auc": 0.7352563233034188,
+    "baseline_auc": 0.7142954355528217
+   }
+  }
+ },
+ "user_disjoint": {
+  "task_ranking": {
+   "adopted": true,
+   "rule": "NDCG@5 gain over the best simple baseline (picked on validation) has a user-cluster bootstrap 95% CI above 0 on validation AND test",
+   "gain_test": {
+    "point": 0.035886568326801926,
+    "lo": 0.03226708407715417,
+    "hi": 0.03944475340756536
+   },
+   "baseline": "priority_importance"
+  },
+  "combiner": {
+   "adopted": false,
+   "decision": "NOT ADOPTED: validation shows no reliable gain over the base ranker (needs CI lower bound > 0 and gain >= 0.005 NDCG@5)"
+  },
+  "acceptance (content-only)": {
+   "adopted": false,
+   "baseline": "shown_rank (position only)",
+   "auc_gain_test": {
+    "point": -0.06344495964796903,
+    "ci95": [
+     -0.06788427966255206,
+     -0.05829235813406461
+    ]
+   }
+  },
+  "acceptance (position-aware)": {
+   "adopted": true,
+   "baseline": "shown_rank (position only)",
+   "auc_gain_test": {
+    "point": 0.022291892230157706,
+    "ci95": [
+     0.02062181801454871,
+     0.02395197955842014
+    ]
+   }
+  },
+  "task_completion": {
+   "adopted": true,
+   "baseline": "user_accept_history",
+   "auc_gain_test": {
+    "point": 0.2116306975862544,
+    "ci95": [
+     0.19963451258663334,
+     0.2231753094955225
+    ]
+   }
+  },
+  "interruption_risk": {
+   "adopted": true,
+   "baseline": "planned_minutes",
+   "auc_gain_test": {
+    "point": 0.07943147874597101,
+    "ci95": [
+     0.07529086667740087,
+     0.08346025056619334
+    ]
+   }
+  },
+  "deadline_feasibility": {
+   "adopted": true,
+   "decision": "ADOPTED",
+   "baseline": "slack_ratio",
+   "auc_gain_test": {
+    "point": 0.03904853162036859,
+    "ci95": [
+     0.029199796922727766,
+     0.04774125134858885
+    ]
+   }
+  },
+  "duration_prediction": {
+   "adopted": true,
+   "baseline": "median_ratio_x_estimate",
+   "mae_gain_test": {
+    "point": 5.106252172641998,
+    "lo": 4.538015171642061,
+    "hi": 5.57564971761856
+   }
+  },
+  "preference_A": {
+   "target_median_start_hour": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 0.3768936266831673,
+     "lo": 0.3164153452187181,
+     "hi": 0.42879281393352314
+    }
+   },
+   "target_morning_share": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 0.030682649442428867,
+     "lo": 0.027822693313327873,
+     "hi": 0.03382836006853522
+    }
+   },
+   "target_short_task_share": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 0.014837424242722243,
+     "lo": 0.010924281710343375,
+     "hi": 0.01866879033586008
+    }
+   },
+   "target_median_active_minutes": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 0.8534410410078563,
+     "lo": 0.38076114336957567,
+     "hi": 1.1635308268619082
+    }
+   },
+   "target_start_hour_change": {
+    "adopted": true,
+    "mae_gain_vs_persistence": {
+     "point": 0.36033165470580186,
+     "lo": 0.30322625168194045,
+     "hi": 0.4089128341339222
+    }
+   }
+  },
+  "preference_B": {
+   "content_only (no display rank)": {
+    "adopted_for_ranking": false,
+    "beats_shown_rank": false,
+    "auc": 0.6372753247562646,
+    "baseline_auc": 0.7296600744753283
+   },
+   "position_aware (+display rank)": {
+    "adopted_for_ranking": false,
+    "beats_shown_rank": true,
+    "auc": 0.7489364081803731,
+    "baseline_auc": 0.7296600744753283
+   }
+  }
+ }
+}

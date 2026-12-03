@@ -7,7 +7,7 @@ type Status = 'loading' | 'authenticated' | 'anonymous';
 interface AuthValue {
   status: Status; user: User | null; bootstrapError: string | null;
   login: (email: string, password: string, rememberMe: boolean) => Promise<void>;
-  register: (fullName: string, email: string, password: string) => Promise<void>;
+  register: (fullName: string, email: string, password: string, profession?: string) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (u: User) => void;
   retryBootstrap: () => void;
@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthValue>(() => ({
     status, user, bootstrapError, setUser,
     login: async (email, password, rememberMe) => adopt(await api.post<AuthResult>('/auth/login', { email, password, rememberMe }, { auth: false })),
-    register: async (fullName, email, password) => adopt(await api.post<AuthResult>('/auth/register', { fullName, email, password }, { auth: false })),
+    register: async (fullName, email, password, profession) => adopt(await api.post<AuthResult>('/auth/register', { fullName, email, password, ...(profession ? { profession } : {}) }, { auth: false })),
     logout: async () => { try { await api.post('/auth/logout', {}, { auth: false }); } catch { /* the cookie may already be gone; clear locally anyway */ } clear(); },
     retryBootstrap: () => setAttempt((n) => n + 1),
   }), [status, user, bootstrapError, adopt, clear]);

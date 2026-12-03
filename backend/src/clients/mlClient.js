@@ -1,8 +1,7 @@
 'use strict';
 const { AppError } = require('../errors/AppError');
-const { toValidationAppError } = require('../mappers/pythonValidationErrors');
 
-// The ONLY module that talks to the Python ML service. Fixed paths, no redirects, no retries, bounded time and size.
+// The ONLY module that talks to the Python ML service. Fixed paths, no redirects, bounded time and size, one retry for a cold start.
 
 /**
  * Maximum upstream response size: 2 MiB. A 500-task response (the Node task limit) is about 0.3 MB (measured ~0.6 KB/task),
@@ -61,7 +60,7 @@ function parseJson(buffer) {
 }
 const safeToken = (v) => (typeof v === 'string' && /^[\w.\-]{1,40}$/.test(v) ? v : undefined);
 
-function createMlClient({ baseUrl, timeoutMs, fetchImpl = globalThis.fetch, maxResponseBytes = MAX_RESPONSE_BYTES }) {
+function createMlClient({ baseUrl, timeoutMs, fetchImpl = globalThis.fetch, maxResponseBytes = MAX_RESPONSE_BYTES, retryDelayMs = 3000 }) {
   if (!baseUrl) throw new TypeError('ML service base URL is not configured');
 
   async function call(path, { method, payload, timeout, maxBytes }) {
@@ -81,17 +80,30 @@ function createMlClient({ baseUrl, timeoutMs, fetchImpl = globalThis.fetch, maxR
   }
 
   return {
-    /** POST /recommend. Resolves with the parsed (not yet contract-validated) body of a 200; throws AppError otherwise. */
-    async recommend(payload) {
-      const { status, buffer } = await call('/recommend', { method: 'POST', payload, timeout: timeoutMs, maxBytes: maxResponseBytes });
-      const body = parseJson(buffer);
-      const logContext = { upstreamStatus: status, upstreamErrorId: safeToken(body && body.error_id), upstreamError: safeToken(body && body.error) };
-      if (status === 200) { if (body === undefined) throw fail('ml_invalid_response', { reason: 'body is not valid JSON' }); return body; }
-      if (status === 422) throw toValidationAppError(body);
-      if (status === 503) throw fail('ml_service_unavailable', logContext);
-      if (status >= 500) throw fail('ml_service_error', logContext);
-      if (status >= 200 && status < 300) throw fail('ml_invalid_response', { ...logContext, reason: 'unexpected success status' });
-      throw fail('ml_contract_error', logContext); // 400, 404, 405 and other 4xx: Node sent something Python does not accept
+    /**
+     * POST /v2/rank -> { engine, scores: [{ id, score, reason, ... }] }.
+     * Render's free tier puts the ML service to sleep: the first call after a pause can time out or be refused while it wakes up, so an
+     * "unavailable"/"timeout" failure is retried ONCE after a short pause. Every other failure is final (the planner then falls back, visibly).
+     */
+    async rank(payload) {
+      const once = async () => {
+        const { status, buffer } = await call('/v2/rank', { method: 'POST', payload, timeout: timeoutMs, maxBytes: maxResponseBytes });
+        const body = parseJson(buffer);
+        const logContext = { upstreamStatus: status, upstreamErrorId: safeToken(body && body.error_id), upstreamError: safeToken(body && body.error) };
+        if (status === 200) {
+          if (body === undefined || !Array.isArray(body.scores)) throw fail('ml_invalid_response', { reason: 'body is not a ranking response' });
+          return body;
+        }
+        if (status === 503) throw fail('ml_service_unavailable', logContext);
+        if (status >= 500) throw fail('ml_service_error', logContext);
+        if (status >= 200 && status < 300) throw fail('ml_invalid_response', { ...logContext, reason: 'unexpected success status' });
+        throw fail('ml_contract_error', logContext); // 4xx: Node sent something Python does not accept
+      };
+      try { return await once(); } catch (err) {
+        if (!(err && (err.code === 'ml_service_unavailable' || err.code === 'ml_timeout'))) throw err;
+        await new Promise((r) => setTimeout(r, retryDelayMs));
+        return once();
+      }
     },
 
     /** GET /health -> never throws; a small, URL-free summary for the readiness endpoint. */
@@ -103,7 +115,7 @@ function createMlClient({ baseUrl, timeoutMs, fetchImpl = globalThis.fetch, maxR
       if (result.status >= 500 && result.status !== 503) return { status: 'unavailable' };
       const body = parseJson(result.buffer);
       if (!body || typeof body !== 'object' || typeof body.ready !== 'boolean' || (result.status !== 200 && result.status !== 503)) return { status: 'invalid_response' };
-      const flags = { ready: body.ready, modelLoaded: body.model_loaded === true, preprocessorLoaded: body.preprocessor_loaded === true };
+      const flags = { ready: body.ready, engine: safeToken(body.engine) ?? null };
       if (result.status === 200 && body.ready) return { status: 'ok', ...flags };
       return { status: 'not_ready', ...flags, ...(safeToken(body.error && body.error.code) ? { reasonCode: body.error.code } : {}) };
     },

@@ -22,3 +22,13 @@ export function clockParts(now: Date, tz: string): ClockParts {
 export function dateKeyInZone(now: Date, tz: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: safeZone(tz), year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
+
+export interface FlipParts { hh: string; mm: string; day: string; mon: string; year: string }
+
+/** Parts for the black flip clock: 24 h, three-letter month, in the given zone (default Asia/Kolkata). */
+export function flipParts(now: Date, tz: string = DEFAULT_TIME_ZONE): FlipParts {
+  const zone = safeZone(tz);
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short', year: 'numeric' });
+  const get = (t: string) => f.formatToParts(now).find((p) => p.type === t)?.value ?? '';
+  return { hh: get('hour'), mm: get('minute'), day: get('day'), mon: get('month').replace('.', '').slice(0, 3).toUpperCase(), year: get('year') };
+}

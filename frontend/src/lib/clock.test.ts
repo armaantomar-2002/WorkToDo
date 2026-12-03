@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockParts, dateKeyInZone, safeZone } from './clock';
+import { clockParts, dateKeyInZone, flipParts, safeZone } from './clock';
 
 describe('clock / local date', () => {
   it('Asia/Kolkata crosses midnight at 18:30 UTC (the reported 24 Nov vs 25 Nov bug)', () => {
@@ -13,4 +13,9 @@ describe('clock / local date', () => {
   });
   it('midnight renders 00:xx:xx, never 24:xx', () => { expect(clockParts(new Date('2026-11-24T18:30:05Z'), 'Asia/Kolkata').time).toBe('00:00:05'); });
   it('falls back safely for invalid or empty zones', () => { expect(safeZone('Not/AZone')).toBe('Asia/Kolkata'); expect(safeZone(null)).toBe('Asia/Kolkata'); expect(safeZone('America/New_York')).toBe('America/New_York'); });
+  it('flip clock parts: 24 h, Kolkata, 3-letter month, midnight is 00', () => {
+    expect(flipParts(new Date('2026-12-03T15:45:00Z'), 'Asia/Kolkata')).toEqual({ hh: '21', mm: '15', day: '03', mon: 'DEC', year: '2026' });
+    expect(flipParts(new Date('2026-11-24T18:30:05Z'), 'Asia/Kolkata')).toEqual({ hh: '00', mm: '00', day: '25', mon: 'NOV', year: '2026' });
+    expect(flipParts(new Date('2026-09-01T00:00:00Z'), 'Not/AZone').mon).toBe('SEP');
+  });
 });

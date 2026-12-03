@@ -6,7 +6,6 @@ const dates = require('../src/utils/dates');
 const { parseBody, validateBody, assertUuid } = require('../src/http/validate');
 const tasksV = require('../src/modules/tasks/tasks.validator');
 const sessV = require('../src/modules/sessions/sessions.validator');
-const runsV = require('../src/modules/recommendations/runs.validator');
 const calc = require('../src/modules/insights/insights.calc');
 const { parseCookies, serializeRefreshCookie } = require('../src/http/cookies');
 const { cors, csrfGuard } = require('../src/http/security');
@@ -88,7 +87,7 @@ describe('task validator', () => {
   });
 });
 
-describe('session and run validators', () => {
+describe('session validators', () => {
   const S = { sessionDateTime: '2026-11-24 09:00:00', availableTimeMinutes: 120, longestFreeSlotMinutes: 90, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'Medium' };
   test('session rules', () => {
     assert.deepEqual(sessV.createInput(S), S);
@@ -97,15 +96,50 @@ describe('session and run validators', () => {
     throwsAt(() => sessV.createInput({ ...S, currentTimePeriod: 'Noon' }), 'currentTimePeriod');
     throwsAt(() => sessV.updateInput({ availableTimeMinutes: 30 }, S), 'longestFreeSlotMinutes');
   });
-  test('run input: saved session XOR complete inline context', () => {
-    const inline = { localTime: '2026-11-24 09:00', availableTimeMinutes: 60, longestFreeSlotMinutes: 45, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'High' };
-    assert.equal(runsV.runInput({ ...inline, topK: 5 }).topK, 5);
-    assert.ok(runsV.runInput({ focusSessionId: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' }));
-    throwsAt(() => runsV.runInput({ focusSessionId: '3f2504e0-4f89-41d3-9a0c-0305e82c3301', energyLevel: 'Low' }), 'energyLevel');
-    throwsAt(() => runsV.runInput({ ...inline, energyLevel: undefined }), 'energyLevel');
-    throwsAt(() => runsV.runInput({ ...inline, longestFreeSlotMinutes: 61 }), 'longestFreeSlotMinutes');
-    throwsAt(() => runsV.runInput({ ...inline, tasks: [] }), 'tasks'); // the client can never supply the task list
-    throwsAt(() => runsV.runInput({ focusSessionId: 'nope' }), 'focusSessionId');
+});
+
+describe('task validator', () => {
+  test('applies defaults and normalises', () => {
+    const t = tasksV.createInput(TASK);
+    assert.equal(t.taskName, 'Write report'); assert.equal(t.status, 'Pending'); assert.equal(t.preferredTime, 'Anytime'); assert.equal(t.dependencyStatus, undefined, 'derived server-side from real dependencies, never client-supplied'); assert.equal(t.isSplittable, false); assert.equal(t.minimumSessionMinutes, null);
+  });
+  test('non-splittable tasks drop minimumSessionMinutes; splittable ones require a valid one', () => {
+    assert.equal(tasksV.createInput({ ...TASK, minimumSessionMinutes: 30 }).minimumSessionMinutes, null);
+    throwsAt(() => tasksV.createInput({ ...TASK, isSplittable: true }), 'minimumSessionMinutes');
+    throwsAt(() => tasksV.createInput({ ...TASK, isSplittable: true, minimumSessionMinutes: 91 }), 'minimumSessionMinutes');
+    assert.equal(tasksV.createInput({ ...TASK, isSplittable: true, minimumSessionMinutes: 30 }).minimumSessionMinutes, 30);
+  });
+  test('enum, date and range rules mirror the ML contract / DB constraints', () => {
+    throwsAt(() => tasksV.createInput({ ...TASK, importance: 'Urgent' }), 'importance');
+    throwsAt(() => tasksV.createInput({ ...TASK, consequenceOfDelay: 'No consequence' }), 'consequenceOfDelay');
+    throwsAt(() => tasksV.createInput({ ...TASK, startDate: '2026-12-05', dueDate: '2026-12-01' }), 'dueDate');
+    throwsAt(() => tasksV.createInput({ ...TASK, dueDate: '2026-02-30' }), 'dueDate');
+    throwsAt(() => tasksV.createInput({ ...TASK, estimatedDurationMinutes: 0 }), 'estimatedDurationMinutes');
+    throwsAt(() => tasksV.createInput({ ...TASK, userId: 'x' }), 'userId'); // ownership can never be supplied by the client
+    throwsAt(() => tasksV.createInput({ ...TASK, id: 'x' }), 'id');
+  });
+  test('update merges onto the existing task before cross-field checks', () => {
+    const existing = { ...tasksV.createInput({ ...TASK, isSplittable: true, minimumSessionMinutes: 60 }) };
+    throwsAt(() => tasksV.updateInput({ estimatedDurationMinutes: 30 }, existing), 'minimumSessionMinutes');
+    assert.deepEqual(tasksV.updateInput({ isSplittable: false }, existing).patch, { isSplittable: false, minimumSessionMinutes: null });
+    throwsAt(() => tasksV.updateInput({}, existing), 'body');
+  });
+  test('list query: defaults, csv filters, bounds', () => {
+    const q = tasksV.listQuery({ status: 'Pending,In Progress', page: '2', pageSize: '25', sortBy: 'dueDate', sortOrder: 'asc', search: 'rep' });
+    assert.deepEqual([q.status, q.page, q.pageSize, q.sortBy, q.sortOrder, q.search], [['Pending', 'In Progress'], 2, 25, 'dueDate', 'asc', 'rep']);
+    assert.deepEqual([tasksV.listQuery({}).page, tasksV.listQuery({}).pageSize, tasksV.listQuery({}).sortBy], [1, 10, 'createdAt']);
+    throwsAt(() => tasksV.listQuery({ status: 'Pending,Bogus' }), 'status'); throwsAt(() => tasksV.listQuery({ pageSize: '1000' }), 'pageSize'); throwsAt(() => tasksV.listQuery({ sortBy: 'passwordHash' }), 'sortBy'); throwsAt(() => tasksV.listQuery({ page: '0' }), 'page');
+  });
+});
+
+describe('session validators', () => {
+  const S = { sessionDateTime: '2026-11-24 09:00:00', availableTimeMinutes: 120, longestFreeSlotMinutes: 90, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'Medium' };
+  test('session rules', () => {
+    assert.deepEqual(sessV.createInput(S), S);
+    throwsAt(() => sessV.createInput({ ...S, longestFreeSlotMinutes: 121 }), 'longestFreeSlotMinutes');
+    throwsAt(() => sessV.createInput({ ...S, sessionDateTime: '2026-11-24T09:00:00Z' }), 'sessionDateTime');
+    throwsAt(() => sessV.createInput({ ...S, currentTimePeriod: 'Noon' }), 'currentTimePeriod');
+    throwsAt(() => sessV.updateInput({ availableTimeMinutes: 30 }, S), 'longestFreeSlotMinutes');
   });
 });
 
@@ -170,8 +204,8 @@ describe('password policy, opaque tokens, email provider', () => {
 describe('database/auth configuration', () => {
   const DB = 'postgresql://worktodo:pw@localhost:5432/worktodo';
   const SECRET = 'x'.repeat(40);
-  test('defaults: no database, stateless endpoint on, dev CORS origins', () => {
-    const c = loadConfig({ NODE_ENV: 'development' }); assert.equal(c.database.url, undefined); assert.equal(c.features.statelessRecommendations, true); assert.ok(c.cors.allowedOrigins.includes('http://localhost:5173')); assert.equal(c.cookies.secure, false); assert.doesNotThrow(() => assertDatabaseConfigured(c));
+  test('defaults: no database, dev CORS origins', () => {
+    const c = loadConfig({ NODE_ENV: 'development' }); assert.equal(c.database.url, undefined); assert.ok(c.cors.allowedOrigins.includes('http://localhost:5173')); assert.equal(c.cookies.secure, false); assert.doesNotThrow(() => assertDatabaseConfigured(c));
   });
   test('DATABASE_URL requires a strong JWT secret; production requires explicit origins; stateless endpoint off in production', () => {
     assert.throws(() => assertDatabaseConfigured(loadConfig({ NODE_ENV: 'development', DATABASE_URL: DB })), /JWT_ACCESS_SECRET/);
@@ -179,8 +213,7 @@ describe('database/auth configuration', () => {
     assert.doesNotThrow(() => assertDatabaseConfigured(loadConfig({ NODE_ENV: 'development', DATABASE_URL: DB, JWT_ACCESS_SECRET: SECRET })));
     const prod = { NODE_ENV: 'production', DATABASE_URL: DB, JWT_ACCESS_SECRET: SECRET, ML_SERVICE_URL: 'http://ml:8000' };
     assert.throws(() => assertDatabaseConfigured(loadConfig(prod)), /FRONTEND_ORIGIN/);
-    const ok = loadConfig({ ...prod, FRONTEND_ORIGIN: 'https://app.example.com' }); assert.doesNotThrow(() => assertDatabaseConfigured(ok)); assert.equal(ok.features.statelessRecommendations, false); assert.equal(ok.cookies.secure, true);
-    assert.equal(loadConfig({ ...prod, FRONTEND_ORIGIN: 'https://a.example', ENABLE_STATELESS_RECOMMENDATIONS: 'true' }).features.statelessRecommendations, true);
+    const ok = loadConfig({ ...prod, FRONTEND_ORIGIN: 'https://app.example.com' }); assert.doesNotThrow(() => assertDatabaseConfigured(ok)); assert.equal(ok.cookies.secure, true);
     assert.throws(() => assertDatabaseConfigured(loadConfig({ ...prod, FRONTEND_ORIGIN: 'https://a.example', COOKIE_SECURE: 'false' })), /COOKIE_SECURE/);
   });
   test('invalid values fail fast', () => {

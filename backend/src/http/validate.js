@@ -33,6 +33,16 @@ function check(value, rule) {
       if (rule.max !== undefined && value > rule.max) return [`must be at most ${rule.max}`];
       return [null, value];
     }
+    case 'time': return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? [null, value] : ['must be a 24-hour time like 08:30'];
+    case 'intList': {
+      if (!Array.isArray(value) || value.length > (rule.maxItems ?? 7)) return ['must be a list of whole numbers'];
+      if (!value.every((n) => Number.isInteger(n) && n >= (rule.min ?? 0) && n <= (rule.max ?? 99))) return [`must contain whole numbers from ${rule.min ?? 0} to ${rule.max ?? 99}`];
+      return [null, [...new Set(value)].sort((a, b) => a - b)];
+    }
+    case 'uuidList': {
+      if (!Array.isArray(value) || value.length > (rule.maxItems ?? 200) || !value.every((x) => typeof x === 'string' && UUID_RE.test(x))) return ['must be a list of valid ids'];
+      return [null, value.map((x) => x.toLowerCase())];
+    }
     case 'boolean': return typeof value === 'boolean' ? [null, value] : ['must be true or false'];
     case 'enum': return typeof value === 'string' && rule.values.includes(value) ? [null, value] : [`must be one of: ${rule.values.join(', ')}`];
     case 'date': return parseDateOnly(value) ? [null, value] : ['must be a valid date in YYYY-MM-DD format'];

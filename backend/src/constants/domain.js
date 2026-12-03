@@ -14,7 +14,14 @@ const LEVEL = Object.freeze(['Low', 'Medium', 'High']);
 const THEME = Object.freeze(['light', 'dark']);
 const NOTIFICATION = Object.freeze(['all', 'important', 'none']);
 
+const KIND = Object.freeze(['fixed', 'flexible']);
+const ROUTINE = Object.freeze(['none', 'daily', 'weekly']);
+const PROFESSION = Object.freeze(['student', 'employee', 'business', 'freelancer', 'other']);
+const CATEGORIES = Object.freeze(require('./categories.json'));
+const DEFAULT_GOAL = 'Medium'; const DEFAULT_CONSEQUENCE = 'Moderate'; // no longer asked from the user; kept only for the existing columns
+
 module.exports = {
+  KIND, ROUTINE, PROFESSION, CATEGORIES, DEFAULT_GOAL, DEFAULT_CONSEQUENCE,
   IMPORTANCE, IMPORTANCE_RANK, GOAL_CONTRIBUTION, CONSEQUENCE_OF_DELAY, COMPLEXITY, PREFERRED_TIME, DEPENDENCY_STATUS,
   TASK_STATUS, TIME_PERIOD, LEVEL, THEME, NOTIFICATION,
 };

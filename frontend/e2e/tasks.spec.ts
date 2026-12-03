@@ -25,6 +25,6 @@ test.describe('tasks', () => {
     await register(page); await page.goto('/tasks'); await page.getByRole('button', { name: 'Add Task' }).first().click(); const d = page.getByRole('dialog');
     await d.getByRole('button', { name: 'Create Task' }).click(); await expect(d.getByText('Task name is required')).toBeVisible();
     await d.getByLabel('Task Name').fill('X'); await d.getByLabel('This task can be split into several sessions').check(); await d.getByRole('button', { name: 'Create Task' }).click(); await expect(d.getByText('Required for splittable tasks')).toBeVisible();
-    await d.locator('#minimumSessionMinutes-minutes').fill('10'); await d.getByLabel('Start Date').fill('2030-02-02'); await d.getByLabel('Due Date').fill('2030-02-01'); await d.getByRole('button', { name: 'Create Task' }).click(); await expect(d.getByText('Due date cannot be before the start date')).toBeVisible();
+    await d.locator('#minimumSessionMinutes-minutes').fill('10'); await d.getByLabel('Start date').fill('2030-02-02'); await d.getByLabel('End date').fill('2030-02-01'); await d.getByRole('button', { name: 'Create Task' }).click(); await expect(d.getByText('The end date cannot be before the start date')).toBeVisible();
   });
 });

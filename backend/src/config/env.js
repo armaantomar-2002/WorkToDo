@@ -4,7 +4,7 @@ const { version } = require('../../package.json');
 const DEFAULT_PORT = 5000;
 const KNOWN_ENVS = ['development', 'test', 'staging', 'production'];
 const DEFAULT_ML_SERVICE_URL = 'http://127.0.0.1:8000'; // local development default only (see parseMlServiceUrl)
-const DEFAULT_ML_TIMEOUT_MS = 10000;
+const DEFAULT_ML_TIMEOUT_MS = 45000;
 
 function parsePort(value) {
   if (value === undefined || value === '') return DEFAULT_PORT;
@@ -137,7 +137,6 @@ function loadConfig(env = process.env) {
     email: Object.freeze({ provider: parseEmailProvider(env.EMAIL_PROVIDER), appUrl: String(env.APP_URL ?? '').trim() || 'http://localhost:5173' }),
     features: Object.freeze({
       // Stateless POST /api/v1/recommendations (no auth, no persistence): off by default in production when a database is configured.
-      statelessRecommendations: parseBool(env.ENABLE_STATELESS_RECOMMENDATIONS, !(nodeEnv === 'production' && Boolean(parseDatabaseUrl(env.DATABASE_URL)))),
     }),
   });
 }

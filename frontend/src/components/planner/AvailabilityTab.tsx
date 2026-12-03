@@ -1,45 +1,17 @@
-// Settings → Availability: working hours/days, automatic breaks, planning horizon and unavailable periods.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { ApiError, messageOf } from '../../lib/api';
-import { useCreateUnavailable, usePreferences, useRemoveUnavailable, useUnavailablePeriods, useUpdatePreferences } from '../../api/hooks';
-import { Alert, Button, Card, CardHeader, Checkbox, EmptyState, ErrorState, FormField, Input, Skeleton, useToast } from '../ui';
+import { messageOf } from '../../lib/api';
+import { useCreateUnavailable, usePreferences, useRemoveUnavailable, useUnavailablePeriods } from '../../api/hooks';
+import { Alert, Button, Card, CardHeader, EmptyState, ErrorState, FormField, Input, Skeleton, useToast } from '../ui';
 import { DEFAULT_TIME_ZONE, dateKeyInZone, safeZone } from '../../lib/clock';
-import { validateAvailability, type AvailabilityForm as F } from '../../lib/plannerForms';
-import { WEEKDAYS, fmtDay, fmtTime, minutesBetween } from '../../lib/planner';
+import { fmtDay, fmtTime, minutesBetween } from '../../lib/planner';
 
-const ORDER = [1, 2, 3, 4, 5, 6, 0];
+/** Settings -> Availability: time you cannot work. The planner never schedules flexible work in these periods. */
 export function AvailabilityTab() {
-  const prefs = usePreferences(); const update = useUpdatePreferences(); const toast = useToast();
-  const [f, setF] = useState<F | null>(null); const [errors, setErrors] = useState<Record<string, string>>({}); const [serverError, setServerError] = useState<string | null>(null);
-  useEffect(() => { const p = prefs.data; if (p) setF({ start: p.workDayStart, end: p.workDayEnd, days: p.workDays, breaksEnabled: p.breaksEnabled, breakMinutes: String(p.breakMinutes), breakAfter: String(p.breakAfterMinutes), horizon: String(p.planningHorizonDays) }); }, [prefs.data]);
-  if (prefs.isPending || !f) return <Skeleton className="h-72" />;
+  const prefs = usePreferences();
+  if (prefs.isPending) return <Skeleton className="h-40" />;
   if (prefs.isError) return <Card><ErrorState message={messageOf(prefs.error)} onRetry={() => prefs.refetch()} /></Card>;
-  const set = <K extends keyof F>(k: K, v: F[K]) => setF((p) => (p ? { ...p, [k]: v } : p));
-  const submit = async (ev: React.FormEvent) => {
-    ev.preventDefault(); const v = validateAvailability(f); setErrors(v); setServerError(null); if (Object.keys(v).length) return;
-    try { await update.mutateAsync({ workDayStart: f.start, workDayEnd: f.end, workDays: [...f.days].sort(), breaksEnabled: f.breaksEnabled, breakMinutes: Number(f.breakMinutes), breakAfterMinutes: Number(f.breakAfter), planningHorizonDays: Number(f.horizon) }); toast.success('Availability saved. Existing schedules are not changed until you re-plan.'); }
-    catch (e) { setServerError(e instanceof ApiError ? messageOf(e) : 'Could not save'); }
-  };
-  return (
-    <div className="space-y-6">
-      <Card><CardHeader title="Working hours" />
-        <form onSubmit={submit} noValidate className="grid max-w-2xl gap-4 px-5 pb-5 pt-4 sm:grid-cols-2" aria-label="Availability">
-          {serverError && <div className="sm:col-span-2"><Alert tone="error">{serverError}</Alert></div>}
-          <FormField label="Day starts" htmlFor="workDayStart" error={errors.start}><Input id="workDayStart" type="time" value={f.start} invalid={!!errors.start} onChange={(e) => set('start', e.target.value)} /></FormField>
-          <FormField label="Day ends" htmlFor="workDayEnd" error={errors.end}><Input id="workDayEnd" type="time" value={f.end === '24:00' ? '23:59' : f.end} invalid={!!errors.end} onChange={(e) => set('end', e.target.value)} /></FormField>
-          <fieldset className="sm:col-span-2"><legend className="mb-1.5 text-sm font-medium">Working days</legend>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">{ORDER.map((d) => <Checkbox key={d} label={WEEKDAYS[d]} checked={f.days.includes(d)} onChange={(e) => set('days', e.target.checked ? [...f.days, d] : f.days.filter((x) => x !== d))} />)}</div>
-            {errors.days && <p role="alert" className="mt-1 text-xs text-terracotta-ink">{errors.days}</p>}</fieldset>
-          <div className="sm:col-span-2"><Checkbox label="Suggest short breaks during long work stretches" checked={f.breaksEnabled} onChange={(e) => set('breaksEnabled', e.target.checked)} /></div>
-          <FormField label="Break length (minutes)" htmlFor="breakMinutes" error={errors.breakMinutes}><Input id="breakMinutes" type="number" min={5} max={60} step={5} disabled={!f.breaksEnabled} value={f.breakMinutes} onChange={(e) => set('breakMinutes', e.target.value)} /></FormField>
-          <FormField label="Suggest a break after (minutes of work)" htmlFor="breakAfter" error={errors.breakAfter}><Input id="breakAfter" type="number" min={30} max={240} step={5} disabled={!f.breaksEnabled} value={f.breakAfter} onChange={(e) => set('breakAfter', e.target.value)} /></FormField>
-          <FormField label="Plan ahead (days)" htmlFor="horizon" error={errors.horizon} hint="How many days a generated schedule covers."><Input id="horizon" type="number" min={1} max={14} hasHint value={f.horizon} onChange={(e) => set('horizon', e.target.value)} /></FormField>
-          <div className="sm:col-span-2"><Button type="submit" loading={update.isPending}>Save availability</Button></div>
-        </form></Card>
-      <UnavailableCard timeZone={prefs.data.timeZone} />
-    </div>
-  );
+  return <UnavailableCard timeZone={prefs.data.timeZone} />;
 }
 
 function UnavailableCard({ timeZone }: { timeZone: string }) {

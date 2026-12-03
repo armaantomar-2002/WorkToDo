@@ -3,7 +3,7 @@ import { addTask, register } from './helpers';
 
 // Needs the real Python ML service running on :8000 (the backend's ML_SERVICE_URL).
 test.describe('focus sessions, recommendations, dashboard, insights, settings', () => {
-  test('sessions persist and can feed a recommendation run; history reproduces the run; dashboard reflects it', async ({ page }) => {
+  test('focus sessions persist; recommendations propose slots; accept all moves them onto the planner; dashboard reflects it', async ({ page }) => {
     await register(page, 'Flow User');
     await addTask(page, 'Write report', { importance: 'Critical', due: '2030-01-15' }); await addTask(page, 'Gym session', { importance: 'Low' });
 
@@ -12,26 +12,25 @@ test.describe('focus sessions, recommendations, dashboard, insights, settings', 
     await expect(page.getByText('120 min ·')).toBeVisible(); await page.reload(); await expect(page.getByText('120 min ·')).toBeVisible();
     await page.getByLabel('Longest Free Slot (minutes)').fill('999'); await page.getByRole('button', { name: 'Save Session' }).click(); await expect(page.getByText('Cannot exceed the available time')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Use this session for recommendations' }).first().click(); await expect(page).toHaveURL(/\/recommendations\?session=/);
-    await expect(page.getByLabel('Energy Level')).toBeDisabled();
-    await page.getByRole('button', { name: 'Get Recommendations' }).click();
-    // one schedule draft: every scheduled item shows an exact time interval, not a score
-    const slots = page.getByTestId('timeline-item'); await expect(slots.first()).toBeVisible({ timeout: 20_000 });
-    await expect(slots.first().getByTestId('time-interval')).toContainText(/\d{1,2}:\d{2} (AM|PM) – \d{1,2}:\d{2} (AM|PM)/); await expect(page.getByText(/Score: \d/)).toHaveCount(0);
-    await page.getByText('Model ranking details & feedback').click();
-    const items = page.getByTestId('ranked-item'); await expect(items).toHaveCount(2, { timeout: 20_000 }); await expect(items.first().getByText(/Do now|Do next|Schedule later/)).toBeVisible();
-    const firstName = (await items.first().locator('h3').innerText()).trim();
-    await expect(page.getByText(/Excluded Tasks \(0\)/)).toBeVisible();
+    // the page builds a plan on first visit: small cards with an exact time range, status and priority tags, and a reason
+    await page.goto('/recommendations');
+    const cards = page.getByTestId('plan-card'); await expect(cards.first()).toBeVisible({ timeout: 45_000 });
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toContainText(/\d{1,2}:\d{2} (AM|PM) – \d{1,2}:\d{2} (AM|PM)/); await expect(cards.first()).toContainText('Proposed');
+    await expect(page.getByText(/Score: \d/)).toHaveCount(0);
 
-    // feedback is saved to the database and is still there in history
-    await items.first().getByRole('button', { name: /^Helpful/ }).click(); await expect(items.first().getByRole('button', { name: /^Helpful/ })).toHaveAttribute('aria-pressed', 'true');
+    // "Drop" means "not this slot": the task comes back in another slot
+    const before = await cards.first().innerText(); await cards.first().getByRole('button', { name: 'Drop' }).click();
+    await expect(cards).toHaveCount(2); await expect.poll(async () => (await cards.allInnerTexts()).join('|')).not.toContain(before);
 
-    await page.getByRole('button', { name: 'History' }).click(); await page.getByText(/ranked \//).first().click();
-    await expect(page.getByText(/Viewing a past run/)).toBeVisible(); await expect(page.getByTestId('ranked-item').first().locator('h3')).toHaveText(firstName);
-    await expect(page.getByTestId('ranked-item').first().getByRole('button', { name: /^Helpful/ })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Accept all' }).click(); await expect(page.getByText('No proposals waiting')).toBeVisible();
+    await page.goto('/planner'); await expect(page.getByRole('button', { name: /Write report.*accepted/ })).toBeVisible();
+    await page.goto('/dashboard'); await expect(page.getByRole('region', { name: "Today's plan" })).toBeVisible();
 
-    await page.goto('/dashboard'); await expect(page.getByTestId('stat-Total Tasks')).toHaveText('2'); await expect(page.getByRole('heading', { name: firstName })).toBeVisible();
-    await page.getByRole('button', { name: 'Start Task' }).click(); await expect(page).toHaveURL(/\/sessions\?task=/);
+    // delete a task from the card menu
+    await page.goto('/recommendations'); await page.getByTestId('plan-card').first().getByRole('button', { name: /More actions/ }).click();
+    await page.getByRole('menuitem', { name: 'Delete task' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Delete task' }).click();
+    await expect(page.getByTestId('plan-card')).toHaveCount(1);
   });
 
   test('insights render real data with range filter and empty state for new accounts', async ({ page }) => {

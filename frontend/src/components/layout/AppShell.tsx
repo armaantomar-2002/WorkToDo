@@ -4,7 +4,7 @@ import { BarChart3, CalendarDays, ClipboardList, Clock, LayoutDashboard, Menu, S
 import { Logo } from './Logo';
 import { useAuth } from '../../auth/AuthContext';
 import { usePreferences } from '../../api/hooks';
-import { LiveClock } from './LiveClock';
+import { FlipClock } from './FlipClock';
 import { TimeZoneNotice } from './TimeZoneNotice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { cn } from '../../lib/cn';
@@ -52,9 +52,10 @@ export function AppShell() {
       <aside className="sticky top-0 hidden h-screen border-r border-line bg-surface-2/60 lg:block"><SidebarContent /></aside>
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-page/95 px-4 py-3 backdrop-blur lg:hidden">
         <Logo to="/dashboard" />
-        <div className="ml-auto mr-3 min-w-0"><LiveClock compact /></div>
+        <span className="ml-auto" />
         <button type="button" onClick={() => setOpen(true)} aria-label="Open navigation menu" className="rounded-lg border border-line p-2"><Menu className="h-5 w-5" /></button>
       </header>
+      <div className="flex justify-center border-b border-line bg-page px-2 py-2 lg:hidden"><FlipClock small /></div>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
@@ -65,7 +66,7 @@ export function AppShell() {
         </div>
       )}
       <div className="min-w-0">
-        <div className="sticky top-0 z-20 hidden justify-end border-b border-line bg-page/95 px-8 py-2 backdrop-blur lg:flex"><LiveClock /></div>
+        <div className="sticky top-0 z-20 hidden justify-end border-b border-line bg-page/95 px-8 py-2 backdrop-blur lg:flex"><FlipClock /></div>
         <main className="min-w-0 px-4 py-6 sm:px-8 lg:py-9"><div className="mx-auto max-w-6xl"><TimeZoneNotice /><Outlet /></div></main>
       </div>
     </div>

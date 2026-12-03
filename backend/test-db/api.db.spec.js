@@ -8,7 +8,6 @@ let app;
 before(async () => { app = await startServer({ mlClient: fakeMlClient() }); });
 after(async () => { await resetDatabase(app.prisma); await app.close(); });
 beforeEach(async () => { await resetDatabase(app.prisma); app.emails.length = 0; app.mlClient.calls.length = 0; });
-const RUN_SESSION = { localTime: '2026-11-24 09:00:00', availableTimeMinutes: 120, longestFreeSlotMinutes: 90, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'Medium' };
 
 describe('authentication', () => {
   test('register -> me -> logout; refresh cookie is HttpOnly + SameSite=Strict + path-scoped; no secrets in responses', async () => {
@@ -69,7 +68,7 @@ describe('authentication', () => {
   });
   test('protected routes reject missing and tampered tokens', async () => {
     const c = createClient(app.base);
-    for (const p of ['/tasks', '/sessions', '/dashboard/summary', '/insights/summary', '/recommendations/history', '/users/me', '/users/preferences']) assert.equal((await c.get(p)).status, 401, p);
+    for (const p of ['/tasks', '/sessions', '/dashboard/summary', '/insights/summary', '/users/me', '/users/preferences']) assert.equal((await c.get(p)).status, 401, p);
     c.setToken('abc.def.ghi'); assert.equal((await c.get('/tasks')).status, 401);
   });
 });
@@ -113,35 +112,6 @@ describe('focus sessions', () => {
   });
 });
 
-describe('recommendations: generate -> persist -> history', () => {
-  test('uses ONLY the caller\'s tasks, saves run/items/exclusions, and history reproduces the result', async () => {
-    const { client: a } = await registerUser(app.base, 'a@example.com'); const { client: b } = await registerUser(app.base, 'b@example.com');
-    const t1 = (await a.post('/tasks', { ...TASK, taskName: 'First' })).body.task; await a.post('/tasks', { ...TASK, taskName: 'Second' }); const done = (await a.post('/tasks', { ...TASK, taskName: 'Finished' })).body.task; await a.patch(`/tasks/${done.id}/status`, { status: 'Completed' });
-    await b.post('/tasks', { ...TASK, taskName: 'Not yours' });
-    const run = await a.post('/recommendations/runs', RUN_SESSION); assert.equal(run.status, 201);
-    const sent = app.mlClient.calls[0]; assert.deepEqual(sent.tasks.map((t) => t.task_name).sort(), ['Finished', 'First', 'Second']); assert.equal(sent.session.session_timestamp, '2026-11-24 09:00:00');
-    assert.equal(run.body.ranked.length, 2); assert.equal(run.body.ranked[0].category, 'Do now'); assert.equal(run.body.excluded[0].taskName, 'Finished'); assert.equal(run.body.run.summary.eligible, 2);
-    const hist = await a.get('/recommendations/history'); assert.equal(hist.body.total, 1); assert.equal(hist.body.items[0].topRecommendation.taskName, run.body.ranked[0].taskName);
-    const detail = await a.get(`/recommendations/history/${run.body.run.id}`); assert.deepEqual(detail.body.ranked, run.body.ranked); assert.deepEqual(detail.body.excluded, run.body.excluded);
-    assert.equal((await b.get(`/recommendations/history/${run.body.run.id}`)).status, 404); assert.equal((await b.get('/recommendations/history')).body.total, 0);
-    await a.del(`/tasks/${t1.id}`); const after = (await a.get(`/recommendations/history/${run.body.run.id}`)).body; assert.equal(after.ranked.find((i) => i.taskName === 'First').taskName, 'First');
-  });
-  test('saved focus session is used; topK honoured; zero tasks -> 422 and nothing saved; ML failure saves nothing', async () => {
-    const { client } = await registerUser(app.base);
-    assert.equal((await client.post('/recommendations/runs', RUN_SESSION)).body.error, 'no_active_tasks'); assert.equal(await app.prisma.recommendationRun.count(), 0);
-    await client.post('/tasks', TASK); await client.post('/tasks', { ...TASK, taskName: 'Two' });
-    const s = (await client.post('/sessions', { ...SESSION, energyLevel: 'Low' })).body.session;
-    const run = await client.post('/recommendations/runs', { focusSessionId: s.id, topK: 1 }); assert.equal(run.status, 201); assert.equal(run.body.ranked.length, 1); assert.equal(app.mlClient.calls.at(-1).session.energy_level, 'Low'); assert.equal(run.body.run.session.focusSessionId, s.id);
-    assert.equal((await client.post('/recommendations/runs', { ...RUN_SESSION, tasks: [] })).status, 422);
-    const original = app.mlClient.recommend; app.mlClient.recommend = async () => { const { AppError } = require('../src/errors/AppError'); throw new AppError({ status: 504, code: 'ml_timeout', message: 'The recommendation service timed out.' }); };
-    const before = await app.prisma.recommendationRun.count(); assert.equal((await client.post('/recommendations/runs', RUN_SESSION)).status, 504); assert.equal(await app.prisma.recommendationRun.count(), before); app.mlClient.recommend = original;
-  });
-  test('the stateless endpoint stays available outside production', async () => {
-    const res = await fetch(`${app.base}/api/v1/recommendations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: { localTime: '2026-11-24 09:00', availableTimeMinutes: 60, longestFreeSlotMinutes: 30, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'High' }, tasks: [{ taskId: 't1', importance: 'High', goalContribution: 'High', consequenceOfDelay: 'Major', complexity: 'Simple', estimatedDurationMinutes: 30, isSplittable: false, preferredTime: 'Anytime', status: 'Pending' }] }) });
-    assert.equal(res.status, 200);
-  });
-});
-
 describe('users, dashboard and insights', () => {
   test('profile + preferences persist; email change needs the current password', async () => {
     const { client } = await registerUser(app.base);
@@ -157,7 +127,6 @@ describe('users, dashboard and insights', () => {
     const { client } = await registerUser(app.base, 'full@example.com');
     const a = (await client.post('/tasks', TASK)).body.task; const b = (await client.post('/tasks', { ...TASK, taskName: 'B' })).body.task; await client.patch(`/tasks/${b.id}/status`, { status: 'Completed' });
     await client.post('/sessions', { ...SESSION, sessionDateTime: `${new Date().toISOString().slice(0, 10)} 09:00:00` });
-    await client.post('/recommendations/runs', RUN_SESSION);
     const d = (await client.get('/dashboard/summary')).body;
     assert.deepEqual(d.stats, { totalTasks: 2, pendingTasks: 1, completedTasks: 1, completionPercentage: 50 }); assert.equal(d.todaysRecommendation.item.taskId, a.id); assert.equal(d.todaysFocus.source, 'session'); assert.equal(d.recentTasks.length, 2); assert.ok(d.upcomingDeadlines.length >= 1);
     const sum = (await client.get('/insights/summary?range=7')).body; assert.equal(sum.totals.totalTasks, 2); assert.equal(sum.totals.completionRate, 50); assert.equal(sum.inRange.completed, 1);

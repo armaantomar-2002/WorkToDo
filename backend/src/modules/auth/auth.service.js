@@ -38,13 +38,13 @@ function createAuthService({ prisma, config, emailProvider, now = () => new Date
     db.authSession.updateMany({ where: { userId, revokedAt: null, ...(exceptFamilyId ? { familyId: { not: exceptFamilyId } } : {}) }, data: { revokedAt: now() } });
 
   return {
-    async register({ fullName, email, password, rememberMe = false }, { userAgent } = {}) {
+    async register({ fullName, email, password, profession = null, rememberMe = false }, { userAgent } = {}) {
       const taken = () => new AppError({ status: 409, code: 'email_taken', message: 'An account with this email already exists' });
       if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) throw taken();
       const passwordHash = await hashPassword(password);
       try {
         return await prisma.$transaction(async (tx) => {
-          const user = await tx.user.create({ data: { fullName, email, passwordHash, preferences: { create: {} } } });
+          const user = await tx.user.create({ data: { fullName, email, passwordHash, profession, preferences: { create: {} } } });
           return issue(user, await openSession(tx, { userId: user.id, rememberMe, userAgent }));
         });
       } catch (err) {

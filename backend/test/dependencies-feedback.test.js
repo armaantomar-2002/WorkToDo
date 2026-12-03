@@ -5,8 +5,6 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const dep = require('../src/modules/tasks/dependencies');
 const { createTasksService } = require('../src/modules/tasks/tasks.service');
-const { createRunsService } = require('../src/modules/recommendations/runs.service');
-const { createFeedbackService, feedbackInput } = require('../src/modules/recommendations/feedback.service');
 const { createMemoryPrisma } = require('../test-support/memoryPrisma');
 const { AppError } = require('../src/errors/AppError');
 const { toRecommendationTask } = require('../src/modules/tasks/tasks.mapper');
@@ -79,52 +77,5 @@ describe('task dependencies (service logic, stand-in Prisma)', () => {
     const base = { taskName: 'x', importance: 'High', goalContribution: 'High', consequenceOfDelay: 'Major', complexity: 'Simple', estimatedDurationMinutes: 10 };
     assert.throws(() => v.createInput({ ...base, dependencyStatus: 'Blocked' }), (e) => e.status === 422);
     assert.throws(() => v.dependencyInput({ dependsOnTaskId: 'nope' }), (e) => e.status === 422);
-  });
-  test('recommendation runs send DERIVED statuses and exactly one ML call; blocked tasks arrive as "Blocked"', async () => {
-    const { prisma, deps, mk } = fixture(); const pre = mk(A, 'pre'); const t = mk(A, 'main'); await deps.add(A, t.id, pre.id); t.dependencyStatus = 'No dependency'; // stored value deliberately stale
-    prisma._tables.recommendationRun = []; prisma.recommendationRun.create = async ({ data }) => ({ id: 'r1', createdAt: new Date(), ...data, items: [], exclusions: [] });
-    const sent = [];
-    const recommendationService = { recommend: async (req) => { sent.push(req); return { summary: { totalTasks: 2, eligible: 1, excluded: 1, returned: 1, startableNow: 1 }, ranked: [{ rank: 1, taskId: pre.id, mlScore: 50, category: 'Do now', startableNow: true, reason: 'r', urgency: 1, importance: 1, goalContribution: 1, feasibility: 1, consequenceOfDelay: 1, timingSuitability: 1, energySuitability: 1 }], excluded: [{ taskId: t.id, exclusionReason: 'Dependency blocked' }] }; } };
-    const runs = createRunsService({ prisma, recommendationService });
-    await runs.create(A, { localTime: '2026-11-24 10:00:00', availableTimeMinutes: 60, longestFreeSlotMinutes: 60, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'High' });
-    assert.equal(sent.length, 1); const byName = Object.fromEntries(sent[0].tasks.map((x) => [x.taskName, x.dependencyStatus]));
-    assert.deepEqual(byName, { pre: 'No dependency', main: 'Blocked' });
-    assert.ok(['No dependency', 'Ready', 'Blocked'].includes(toRecommendationTask(t).dependencyStatus));
-  });
-});
-
-describe('recommendation feedback (service logic, stand-in Prisma)', () => {
-  function fb() {
-    const { prisma } = fixture(); const feedback = createFeedbackService({ prisma });
-    const run = (userId, id) => { prisma._tables.recommendationRun = prisma._tables.recommendationRun ?? []; prisma._tables.recommendationRun.push({ id, userId }); };
-    const item = (runId, id, taskId = null) => prisma._tables.recommendationItem.push({ id, recommendationRunId: runId, taskId });
-    prisma._tables.recommendationItem = prisma._tables.recommendationItem ?? [];
-    run(A, 'aaaaaaaa-0000-4000-8000-000000000001'); run(B, 'bbbbbbbb-0000-4000-8000-000000000001');
-    item('aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-0000000000a1', 'cccccccc-0000-4000-8000-000000000001');
-    item('bbbbbbbb-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-0000000000b1');
-    return { prisma, feedback, RA: 'aaaaaaaa-0000-4000-8000-000000000001', IA: 'aaaaaaaa-0000-4000-8000-0000000000a1', RB: 'bbbbbbbb-0000-4000-8000-000000000001', IB: 'bbbbbbbb-0000-4000-8000-0000000000b1' };
-  }
-  test('create, replace (one row per item), read back via forRun, delete', async () => {
-    const { prisma, feedback, RA, IA } = fb();
-    const first = await feedback.put(A, RA, IA, { feedbackType: 'helpful', comment: 'good pick' }); assert.equal(first.feedbackType, 'helpful'); assert.equal(first.comment, 'good pick');
-    await feedback.put(A, RA, IA, { feedbackType: 'not_helpful', comment: '' }); assert.equal(prisma._tables.recommendationFeedback.length, 1);
-    const row = prisma._tables.recommendationFeedback[0]; assert.equal(row.feedbackType, 'not_helpful'); assert.equal(row.comment, null); assert.equal(row.taskId, 'cccccccc-0000-4000-8000-000000000001');
-    assert.equal((await feedback.forRun(prisma, A, RA)).get(IA).feedbackType, 'not_helpful');
-    await feedback.remove(A, RA, IA); assert.equal(prisma._tables.recommendationFeedback.length, 0); assert.equal(await code(feedback.remove(A, RA, IA)), '404:not_found');
-  });
-  test('a user cannot give feedback on, or read feedback for, another user\'s run/item; item must belong to the run', async () => {
-    const { prisma, feedback, RA, IA, RB, IB } = fb();
-    assert.equal(await code(feedback.put(B, RA, IA, { feedbackType: 'helpful' })), '404:not_found');
-    assert.equal(await code(feedback.put(A, RB, IB, { feedbackType: 'helpful' })), '404:not_found');
-    assert.equal(await code(feedback.put(A, RA, IB, { feedbackType: 'helpful' })), '404:not_found'); // mismatched item/run
-    assert.equal(await code(feedback.remove(B, RA, IA)), '404:not_found');
-    await feedback.put(A, RA, IA, { feedbackType: 'helpful' }); assert.equal((await feedback.forRun(prisma, B, RA)).size, 0);
-  });
-  test('validation: type enum, comment length, unknown fields', () => {
-    assert.throws(() => feedbackInput({ feedbackType: 'love_it' }), (e) => e.status === 422);
-    assert.throws(() => feedbackInput({ feedbackType: 'helpful', comment: 'x'.repeat(501) }), (e) => e.status === 422);
-    assert.throws(() => feedbackInput({ feedbackType: 'helpful', userId: 'x' }), (e) => e.status === 422);
-    assert.throws(() => feedbackInput({}), (e) => e.status === 422);
-    assert.deepEqual(feedbackInput({ feedbackType: 'already_done', comment: null }), { feedbackType: 'already_done', comment: null });
   });
 });

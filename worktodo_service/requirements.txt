@@ -1,9 +1,10 @@
-# Runtime. ML libraries pinned to the versions recorded in artifacts/worktodo_training_config.json (Python >= 3.11 for pandas 3.x).
+# Runtime. scikit-learn / pandas are pinned to the EXACT versions the six packaged models were trained with
+# (models/model_metadata.json). A different scikit-learn cannot unpickle them (error: "No module named '_loss'").
 fastapi>=0.110,<1.0
 pydantic>=2.5,<3
 uvicorn>=0.27,<1.0
-scikit-learn==1.9.1
-pandas==3.0.6
-numpy==2.5.4
-scipy==1.18.1
+scikit-learn==1.6.1
+pandas==2.2.3
+numpy>=2.0,<3
+scipy>=1.13,<2
 joblib>=1.4

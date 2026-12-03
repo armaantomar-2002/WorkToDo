@@ -29,10 +29,17 @@ describe('auth service', () => {
     const { prisma, service } = authFixture();
     const r = await service.register(REG, { userAgent: 'UA' });
     assert.equal(r.user.email, 'a@example.com'); assert.ok(r.accessToken); assert.ok(r.refreshToken);
-    assert.deepEqual(Object.keys(r.user).sort(), ['createdAt', 'email', 'fullName', 'id', 'isEmailVerified']);
+    assert.deepEqual(Object.keys(r.user).sort(), ['createdAt', 'email', 'fullName', 'id', 'isEmailVerified', 'profession']);
+    assert.equal(r.user.profession, null);
     const row = prisma._tables.user[0]; assert.notEqual(row.passwordHash, REG.password); assert.equal(prisma._tables.userPreferences.length, 1);
     const s = prisma._tables.authSession[0]; assert.notEqual(s.refreshTokenHash, r.refreshToken); assert.match(s.refreshTokenHash, /^[0-9a-f]{64}$/);
     assert.equal(await code(service.register(REG)), '409:email_taken');
+  });
+  test('register stores the profession when one is given (used for default suggestions only)', async () => {
+    const { prisma, service } = authFixture();
+    const r = await service.register({ ...REG, profession: 'student' }); assert.equal(r.user.profession, 'student'); assert.equal(prisma._tables.user[0].profession, 'student');
+    assert.throws(() => require('../src/modules/auth/auth.validator').registerInput({ ...REG, profession: 'astronaut' }), (e) => e.status === 422);
+    assert.equal(require('../src/modules/auth/auth.validator').registerInput({ ...REG, profession: 'freelancer' }).profession, 'freelancer');
   });
   test('login: wrong password and unknown email are indistinguishable; inactive users cannot log in', async () => {
     const { prisma, service } = authFixture(); await service.register(REG);
@@ -156,67 +163,3 @@ describe('tasks service (ownership, soft delete, status)', () => {
   });
 });
 
-describe('recommendation runs service', () => {
-  const SESSION = { localTime: '2026-11-24 09:00:00', availableTimeMinutes: 120, longestFreeSlotMinutes: 90, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'High' };
-  function fixture(mlBehaviour) {
-    const { createRunsService } = require('../src/modules/recommendations/runs.service'); const { createTasksService } = require('../src/modules/tasks/tasks.service');
-    const prisma = createMemoryPrisma(); const calls = [];
-    const recommendationService = { async recommend(req) { calls.push(req); return mlBehaviour(req); } };
-    return { prisma, calls, tasks: createTasksService({ prisma }), runs: createRunsService({ prisma, recommendationService }) };
-  }
-  const rankAll = (req) => {
-    const active = req.tasks.filter((t) => t.status === 'Pending' || t.status === 'In Progress'); const inactive = req.tasks.filter((t) => !active.includes(t));
-    const f = { urgency: 50, importance: 50, goalContribution: 50, feasibility: 50, consequenceOfDelay: 50, timingSuitability: 50, energySuitability: 50 };
-    return { ranked: active.map((t, i) => ({ rank: i + 1, taskId: t.taskId, taskName: t.taskName, mlScore: 90 - i, category: i === 0 ? 'Do now' : 'Do next', startableNow: true, reason: 'because', ...f })), excluded: inactive.map((t) => ({ taskId: t.taskId, exclusionReason: 'Task not active' })), summary: { totalTasks: req.tasks.length, eligible: active.length, excluded: inactive.length, returned: active.length, startableNow: active.length } };
-  };
-  test('loads ONLY the caller\'s tasks, server-side; the client cannot supply a task list', async () => {
-    const { tasks, runs, calls } = fixture(rankAll);
-    const mine = await tasks.create('u1', { ...TASK, taskName: 'Mine' }); await tasks.create('u2', { ...TASK, taskName: 'Theirs' });
-    const done = await tasks.create('u1', { ...TASK, taskName: 'Done' }); await tasks.setStatus('u1', done.id, { status: 'Completed' });
-    const gone = await tasks.create('u1', { ...TASK, taskName: 'Deleted' }); await tasks.remove('u1', gone.id);
-    const out = await runs.create('u1', { ...SESSION });
-    assert.deepEqual(calls[0].tasks.map((t) => t.taskName).sort(), ['Done', 'Mine']); assert.deepEqual(calls[0].session.localTime, SESSION.localTime);
-    assert.equal(out.ranked[0].taskId, mine.id); assert.equal(out.excluded[0].taskName, 'Done'); assert.equal(out.excluded[0].exclusionReason, 'Task not active');
-  });
-  test('persists run + items + exclusions with snapshots exactly as returned by Python', async () => {
-    const { prisma, tasks, runs } = fixture(rankAll); await tasks.create('u1', TASK);
-    const out = await runs.create('u1', { ...SESSION, topK: 3 });
-    const run = prisma._tables.recommendationRun[0]; assert.equal(run.userId, 'u1'); assert.equal(run.topK, 3); assert.equal(run.eligibleTasks, 1); assert.equal(run.sessionDateTime.toISOString(), '2026-11-24T09:00:00.000Z');
-    const item = prisma._tables.recommendationItem[0]; assert.equal(item.taskNameSnapshot, 'T'); assert.equal(item.taskSnapshot.dueDate, '2026-12-01'); assert.equal(item.mlScore, 90); assert.equal(item.category, 'Do now');
-    assert.equal(out.run.id, run.id); assert.equal(out.ranked[0].dueDate, '2026-12-01'); assert.equal(out.run.session.localTime, '2026-11-24 09:00:00'); assert.equal(out.ranked[0].mlScore, 90);
-  });
-  test('nothing is saved when the ML pipeline fails (timeout / unavailable / invalid)', async () => {
-    for (const [status, c] of [[504, 'ml_timeout'], [503, 'ml_service_unavailable'], [502, 'ml_invalid_response']]) {
-      const { prisma, tasks, runs } = fixture(() => { throw new AppError({ status, code: c, message: 'x' }); }); await tasks.create('u1', TASK);
-      assert.equal(await code(runs.create('u1', SESSION)), `${status}:${c}`); assert.equal(prisma._tables.recommendationRun?.length ?? 0, 0);
-    }
-  });
-  test('Python returning an unknown or duplicated task id is rejected and nothing is saved', async () => {
-    const { prisma, tasks, runs } = fixture((req) => { const r = rankAll(req); r.ranked[0].taskId = 'not-sent'; return r; }); await tasks.create('u1', TASK);
-    assert.equal(await code(runs.create('u1', SESSION)), '502:ml_invalid_response'); assert.equal(prisma._tables.recommendationRun?.length ?? 0, 0);
-  });
-  test('zero active tasks -> 422 and Python is never called', async () => {
-    const { tasks, runs, calls } = fixture(rankAll); const t = await tasks.create('u1', TASK); await tasks.setStatus('u1', t.id, { status: 'Completed' });
-    assert.equal(await code(runs.create('u1', SESSION)), '422:no_active_tasks'); assert.equal(calls.length, 0);
-  });
-  test('more than 500 active tasks -> 422; inactive context is capped', async () => {
-    const { prisma, runs, calls } = fixture(rankAll); const mk = (i, status) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, userId: 'u1', taskName: `t${i}`, importance: 'Low', importanceRank: 4, goalContribution: 'Low', consequenceOfDelay: 'Minor', complexity: 'Simple', estimatedDurationMinutes: 5, isSplittable: false, preferredTime: 'Anytime', dependencyStatus: 'No dependency', status, startDate: null, dueDate: null, createdAt: new Date(i), updatedAt: new Date(i) });
-    for (let i = 0; i < 40; i++) await prisma.task.create({ data: mk(i, 'Completed') });
-    for (let i = 100; i < 105; i++) await prisma.task.create({ data: mk(i, 'Pending') });
-    await runs.create('u1', SESSION); assert.equal(calls[0].tasks.length, 5 + 25);
-    for (let i = 200; i < 700; i++) await prisma.task.create({ data: mk(i, 'Pending') });
-    assert.equal(await code(runs.create('u1', SESSION)), '422:too_many_tasks');
-  });
-  test('saved focus session: uses its stored values; another user\'s session is a 404', async () => {
-    const { prisma, tasks, runs, calls } = fixture(rankAll); await tasks.create('u1', TASK);
-    const s = await prisma.focusSession.create({ data: { userId: 'u1', sessionDateTime: new Date('2026-11-25T14:00:00Z'), availableTimeMinutes: 45, longestFreeSlotMinutes: 30, currentTimePeriod: 'Afternoon', energyLevel: 'Low', focusLevel: 'Medium' } });
-    const out = await runs.create('u1', { focusSessionId: s.id }); assert.equal(calls[0].session.localTime, '2026-11-25 14:00:00'); assert.equal(calls[0].session.energyLevel, 'Low'); assert.equal(out.run.session.focusSessionId, s.id);
-    assert.equal(await code(runs.create('u2', { focusSessionId: s.id })), '404:not_found');
-  });
-  test('history lists newest first and only the caller\'s runs; detail is owner-scoped', async () => {
-    const { tasks, runs } = fixture(rankAll); await tasks.create('u1', TASK); await tasks.create('u2', TASK);
-    const a = await runs.create('u1', SESSION); await runs.create('u2', SESSION); const b = await runs.create('u1', { ...SESSION, topK: 1 });
-    const h = await runs.history('u1', { page: 1, pageSize: 10 }); assert.equal(h.total, 2); assert.equal(h.items[0].id, b.run.id); assert.equal(h.items[0].topRecommendation.taskName, 'T');
-    assert.equal((await runs.detail('u1', a.run.id)).ranked.length, 1); assert.equal(await code(runs.detail('u2', a.run.id)), '404:not_found');
-  });
-});

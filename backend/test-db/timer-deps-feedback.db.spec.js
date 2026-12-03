@@ -11,7 +11,6 @@ before(async () => { app = await startServer({ mlClient: fakeMlClient(), now: ()
 after(async () => { await resetDatabase(app.prisma); await app.close(); });
 beforeEach(async () => { await resetDatabase(app.prisma); clock.t = Date.parse('2026-11-24T10:00:00.000Z'); app.mlClient.calls.length = 0; });
 const tick = (s) => { clock.t += s * 1000; };
-const RUN = { localTime: '2026-11-24 09:00:00', availableTimeMinutes: 120, longestFreeSlotMinutes: 90, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'Medium' };
 const mkTask = async (c, name, extra = {}) => (await c.post('/tasks', { ...TASK, taskName: name, ...extra })).body.task;
 
 describe('focus timer (real DB)', () => {
@@ -86,50 +85,19 @@ describe('task dependencies (real DB)', () => {
     await assert.rejects(app.prisma.taskDependency.create({ data: { userId: me.id, taskId: mine.id, dependsOnTaskId: theirs.id } }), 'composite FK rejects a cross-user edge even if the API were bypassed');
     await assert.rejects(app.prisma.taskDependency.create({ data: { userId: me.id, taskId: mine.id, dependsOnTaskId: mine.id } }), 'CHECK rejects self edge');
   });
-  test('recommendation runs receive derived statuses: a blocked task is excluded by the unchanged Python rules; exactly one ML call', async () => {
-    const { client: c } = await registerUser(app.base); const pre = await mkTask(c, 'pre'); const t = await mkTask(c, 'main'); await c.post(`/tasks/${t.id}/dependencies`, { dependsOnTaskId: pre.id });
-    const r = await c.post('/recommendations/runs', RUN); assert.equal(r.status, 201); assert.equal(app.mlClient.calls.length, 1);
-    const sent = Object.fromEntries(app.mlClient.calls[0].tasks.map((x) => [x.task_name, x.dependency_status])); assert.deepEqual(sent, { pre: 'No dependency', main: 'Blocked' });
-  });
-});
-
-describe('recommendation feedback (real DB)', () => {
-  async function runFor(c) { await mkTask(c, 'one'); await mkTask(c, 'two'); const run = (await c.post('/recommendations/runs', RUN)).body; return { run, runId: run.run.id, item: run.ranked[0] }; }
-  test('create, replace, persist in history, delete', async () => {
-    const { client: c } = await registerUser(app.base); const { runId, item } = await runFor(c); const url = `/recommendations/runs/${runId}/items/${item.itemId}/feedback`;
-    assert.equal((await c.put(url, { feedbackType: 'helpful', comment: 'nice' })).status, 200);
-    assert.equal((await c.put(url, { feedbackType: 'not_relevant' })).body.feedback.feedbackType, 'not_relevant'); assert.equal(await app.prisma.recommendationFeedback.count(), 1);
-    const detail = (await c.get(`/recommendations/history/${runId}`)).body; assert.equal(detail.ranked[0].feedback.feedbackType, 'not_relevant'); assert.equal(detail.ranked[1].feedback, null);
-    assert.equal((await c.del(url)).status, 204); assert.equal((await c.get(`/recommendations/history/${runId}`)).body.ranked[0].feedback, null);
-    assert.equal((await c.put(url, { feedbackType: 'bogus' })).status, 422);
-  });
-  test('isolation: no feedback on another user\'s run/item, mismatched run/item, or via direct DB writes', async () => {
-    const a = (await registerUser(app.base, 'a@example.com')).client; const b = (await registerUser(app.base, 'b@example.com')).client;
-    const ra = await runFor(a); const rb = await runFor(b); const urlA = `/recommendations/runs/${ra.runId}/items/${ra.item.itemId}/feedback`;
-    assert.equal((await b.put(urlA, { feedbackType: 'helpful' })).status, 404); assert.equal((await b.del(urlA)).status, 404);
-    assert.equal((await a.put(`/recommendations/runs/${ra.runId}/items/${rb.item.itemId}/feedback`, { feedbackType: 'helpful' })).status, 404);
-    await a.put(urlA, { feedbackType: 'helpful' }); assert.equal((await b.get(`/recommendations/history/${ra.runId}`)).status, 404);
-    const userB = await app.prisma.user.findFirst({ where: { email: 'b@example.com' } });
-    await assert.rejects(app.prisma.recommendationFeedback.create({ data: { userId: userB.id, recommendationRunId: ra.runId, recommendationItemId: ra.item.itemId, feedbackType: 'helpful' } }), 'composite FK stops cross-user feedback at the database');
-  });
-  test('feedback survives task deletion (history snapshot) and is removed with the run', async () => {
-    const { client: c } = await registerUser(app.base); const { runId, item } = await runFor(c); await c.put(`/recommendations/runs/${runId}/items/${item.itemId}/feedback`, { feedbackType: 'already_done' });
-    await c.del(`/tasks/${item.taskId}`); assert.equal((await c.get(`/recommendations/history/${runId}`)).body.ranked[0].feedback.feedbackType, 'already_done');
-    await app.prisma.recommendationRun.delete({ where: { id: runId } }); assert.equal(await app.prisma.recommendationFeedback.count(), 0);
-  });
 });
 
 describe('authorisation matrix: user A can never reach user B\'s data', () => {
   test('tasks, sessions, history, timers, settings', async () => {
     const a = (await registerUser(app.base, 'a@example.com')).client; const b = (await registerUser(app.base, 'b@example.com')).client;
     const task = await mkTask(b, 'b-task'); const sess = (await b.post('/sessions', { sessionDateTime: '2026-11-24 09:00:00', availableTimeMinutes: 60, longestFreeSlotMinutes: 60, currentTimePeriod: 'Morning', energyLevel: 'High', focusLevel: 'High' })).body.session;
-    const run = (await b.post('/recommendations/runs', RUN)).body.run; const timer = (await b.post('/focus-timers', {})).body.timer;
+    const blk = await b.post('/plan/generate', {}); const timer = (await b.post('/focus-timers', {})).body.timer;
     const probes = [['get', `/tasks/${task.id}`], ['patch', `/tasks/${task.id}`, { taskName: 'pwn' }], ['patch', `/tasks/${task.id}/status`, { status: 'Completed' }], ['del', `/tasks/${task.id}`],
       ['get', `/sessions/${sess.id}`], ['patch', `/sessions/${sess.id}`, { availableTimeMinutes: 5 }], ['del', `/sessions/${sess.id}`],
-      ['get', `/recommendations/history/${run.id}`], ['get', `/focus-timers/${timer.id}`], ['post', `/focus-timers/${timer.id}/finish`]];
+      ['get', `/focus-timers/${timer.id}`], ['post', `/focus-timers/${timer.id}/finish`]];
     for (const [m, p, body] of probes) assert.equal((await a[m](p, body)).status, 404, `${m} ${p}`);
-    assert.equal((await a.get('/tasks')).body.total, 0); assert.equal((await a.get('/sessions')).body.total, 0); assert.equal((await a.get('/recommendations/history')).body.total, 0);
-    assert.equal((await a.post('/recommendations/runs', { ...RUN, focusSessionId: sess.id })).status, 404);
+    assert.equal((await a.get('/tasks')).body.total, 0); assert.equal((await a.get('/sessions')).body.total, 0);
+    assert.equal((await a.get('/plan')).body.proposals.length, 0, 'A sees none of B\'s plan');
     assert.equal((await b.get(`/tasks/${task.id}`)).body.task.taskName, 'b-task', 'B\'s data is untouched');
     assert.equal((await a.patch('/users/preferences', { themePreference: 'dark' })).status, 200); assert.equal((await b.get('/users/preferences')).body.preferences.themePreference, 'light', 'settings are per user');
   });

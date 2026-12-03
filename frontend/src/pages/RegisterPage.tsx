@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { Lock, Mail, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { AuthLayout, AuthLink } from '../components/layout/PublicLayout';
-import { Alert, Button, FormField, Input, PasswordInput, PasswordStrength } from '../components/ui';
+import { Alert, Button, FormField, Input, PasswordInput, PasswordStrength, Select } from '../components/ui';
+import { PROFESSIONS } from '../lib/categories';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError, fieldErrorsOf, messageOf } from '../lib/api';
 
@@ -14,6 +15,7 @@ export const registerSchema = z.object({
   email: z.string().trim().min(1, 'Email is required').email('Enter a valid email address').max(254),
   password: z.string().min(8, 'Password must be at least 8 characters').max(128, 'Password must be at most 128 characters').refine((p) => /[A-Za-z]/.test(p) && /\d/.test(p), 'Password must contain a letter and a number'),
   confirmPassword: z.string().min(1, 'Confirm your password'),
+  profession: z.enum(['student', 'employee', 'business', 'freelancer', 'other'], { errorMap: () => ({ message: 'Choose what you do' }) }),
 }).refine((d) => d.password === d.confirmPassword, { path: ['confirmPassword'], message: 'Passwords do not match' });
 type Values = z.infer<typeof registerSchema>;
 
@@ -21,16 +23,16 @@ export default function RegisterPage() {
   const { register: signUp } = useAuth();
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
-  const { register, handleSubmit, watch, setError, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(registerSchema), defaultValues: { fullName: '', email: '', password: '', confirmPassword: '' } });
+  const { register, handleSubmit, watch, setError, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(registerSchema), defaultValues: { fullName: '', email: '', password: '', confirmPassword: '', profession: undefined } });
   const password = watch('password');
 
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
-    try { await signUp(v.fullName, v.email, v.password); navigate('/dashboard', { replace: true }); }
+    try { await signUp(v.fullName, v.email, v.password, v.profession); navigate('/dashboard', { replace: true }); }
     catch (e) {
       const fields = fieldErrorsOf(e);
       let handled = false;
-      for (const f of ['fullName', 'email', 'password'] as const) if (fields[f]) { setError(f, { message: fields[f] }); handled = true; }
+      for (const f of ['fullName', 'email', 'password', 'profession'] as const) if (fields[f]) { setError(f, { message: fields[f] }); handled = true; }
       if (e instanceof ApiError && e.code === 'email_taken') { setError('email', { message: e.message }); handled = true; }
       if (!handled) setFormError(messageOf(e));
     }
@@ -48,6 +50,12 @@ export default function RegisterPage() {
           <PasswordStrength password={password} />
         </FormField>
         <FormField label="Confirm Password" htmlFor="confirmPassword" error={errors.confirmPassword?.message}><PasswordInput id="confirmPassword" icon={Lock} autoComplete="new-password" placeholder="Confirm Password" invalid={!!errors.confirmPassword} {...register('confirmPassword')} /></FormField>
+        <FormField label="What do you do?" htmlFor="profession" error={errors.profession?.message} hint="Only used to pre-select sensible defaults. It never changes how your tasks are ranked.">
+          <Select id="profession" invalid={!!errors.profession} defaultValue="" {...register('profession')}>
+            <option value="" disabled>Choose one</option>
+            {PROFESSIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </Select>
+        </FormField>
         <Button type="submit" block loading={isSubmitting}>Create Account</Button>
       </form>
     </AuthLayout>

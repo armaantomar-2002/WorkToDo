@@ -37,3 +37,9 @@ Backups of every modified pre-existing backend file: `backend/backup/fullstack-p
 - DONE & executed here: scheduler engine + validator (38), planner services (33: appointments, drafts, approval, stale drafts, concurrency, rollback, moves, breaks, postponement, calendar, time zone, ownership), complexity-optional (4), migrations 1-4 on real PG16, planner constraints in real SQL, pure frontend logic (`planner` 8, `plannerForms` 5 via a Node shim), Python ML (140 pass / 32 skipped).
 - DONE, written but NOT run here (needs your toolchain): planner UI (Planner page with Day/Week/Month, drag-and-drop, appointment/break/postpone dialogs, Availability settings, dashboard widget), Vitest component tests, Playwright specs (`planner.spec.ts`), `test-db/planner.db.spec.js`, `tsc`, build.
 - DEFERRED by decision 47: recurrence, notifications, break resizing.
+
+## v2 pass (5,000-user engine, fixed/flexible planner, new UI)
+- DONE & executed here: backend suite (all files pass except one pre-existing in-memory-stand-in limit in `fullstack-services`: `requireAuth` relation filter), planner engine and plan service tests (34), Python adapter tests (12 pass, 5 skipped: need FastAPI or the exact sklearn/pandas pins), frontend `tsc --noEmit` clean, pure frontend logic tests (flip clock, task form, plan helpers, calendar maths) run through a small harness.
+- NOT run here (needs your machine): Vitest/React component tests, `vite build`, Playwright, `npm run test:db`, the real models (`scripts/check_models.py`), the migration against your database.
+- Removed: old Linear Regression recommender, recommendation runs/history/feedback, draft/approved schedule versions, appointment UI.
+- Unmeasured: ranking quality with history personalisation off (cold-start effect), and scenario results on the real models. Run `check_models.py` and judge the rankings.

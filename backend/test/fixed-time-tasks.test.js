@@ -31,11 +31,12 @@ describe('service', () => {
     assert.equal(t.isFixedTime, true); assert.deepEqual([t.fixedTime.startAt, t.fixedTime.endAt, t.fixedTime.durationMinutes], ['2026-11-26T13:00', '2026-11-26T15:00', 120]);
     const raw = await prisma.task.findFirst({ where: { id: t.id } }); assert.ok(raw.appointmentId); assert.equal('startAt' in raw, false);
   });
-  test('an overlapping fixed-time task is rejected (409) and nothing is saved', async () => {
+  test('an overlapping fixed-time task is allowed, saved, and the user is warned at add time (the higher priority keeps the slot)', async () => {
     const { tasks, prisma } = fx();
-    await tasks.create(U, v.createInput({ ...base, fixedTime: { startAt: '2026-11-26T13:00', durationMinutes: 120 } }));
-    await assert.rejects(tasks.create(U, v.createInput({ ...base, taskName: 'Meeting', fixedTime: { startAt: '2026-11-26T14:00', durationMinutes: 60 } })), (e) => e.status === 409 && e.code === 'appointment_conflict');
-    assert.equal((await prisma.task.findMany({ where: {} })).length, 1);
+    await tasks.create(U, v.createInput({ ...base, importance: 'Low', fixedTime: { startAt: '2026-11-26T13:00', durationMinutes: 120 } }));
+    const meeting = await tasks.create(U, v.createInput({ ...base, taskName: 'Meeting', importance: 'Critical', fixedTime: { startAt: '2026-11-26T14:00', durationMinutes: 60 } }));
+    assert.equal((await prisma.task.findMany({ where: {} })).length, 2);
+    assert.equal(meeting.conflicts.length, 1); assert.equal(meeting.conflicts[0].winnerTaskId, meeting.id); assert.match(meeting.conflicts[0].message, /Conflict, your decision/);
   });
   test('only an explicit edit changes the time; editing other fields leaves it exactly as it was', async () => {
     const { tasks } = fx();

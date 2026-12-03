@@ -9,6 +9,7 @@ export async function register(page: Page, fullName = 'E2E User', email = unique
   await page.getByLabel('Email Address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByLabel('Confirm Password').fill(PASSWORD);
+  await page.getByLabel('What do you do?').selectOption('student');
   await page.getByRole('button', { name: 'Create Account' }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   return email;
@@ -19,8 +20,8 @@ export async function addTask(page: Page, name: string, opts: { importance?: str
   await page.getByRole('button', { name: 'Add Task' }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Task Name').fill(name);
-  if (opts.importance) await dialog.getByLabel('Importance').selectOption(opts.importance);
-  if (opts.due) await dialog.getByLabel('Due Date').fill(opts.due);
+  if (opts.importance) await dialog.getByLabel('Priority').selectOption(opts.importance);
+  if (opts.due) await dialog.getByLabel('End date').fill(opts.due);
   await dialog.getByRole('button', { name: 'Create Task' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('button', { name: name, exact: true }).first()).toBeVisible();

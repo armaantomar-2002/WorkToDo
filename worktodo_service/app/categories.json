@@ -1,0 +1,306 @@
+[
+ {
+  "id": 1,
+  "code": "CAT01",
+  "name": "Study session",
+  "domain": "education",
+  "typicalMinutes": 60,
+  "defaultSplittable": true
+ },
+ {
+  "id": 2,
+  "code": "CAT02",
+  "name": "Assignment",
+  "domain": "education",
+  "typicalMinutes": 90,
+  "defaultSplittable": true
+ },
+ {
+  "id": 3,
+  "code": "CAT03",
+  "name": "Mock test",
+  "domain": "education",
+  "typicalMinutes": 120,
+  "defaultSplittable": false
+ },
+ {
+  "id": 4,
+  "code": "CAT04",
+  "name": "Revision",
+  "domain": "education",
+  "typicalMinutes": 45,
+  "defaultSplittable": true
+ },
+ {
+  "id": 5,
+  "code": "CAT05",
+  "name": "Previous-year paper",
+  "domain": "education",
+  "typicalMinutes": 120,
+  "defaultSplittable": false
+ },
+ {
+  "id": 6,
+  "code": "CAT06",
+  "name": "Coding task",
+  "domain": "professional",
+  "typicalMinutes": 90,
+  "defaultSplittable": true
+ },
+ {
+  "id": 7,
+  "code": "CAT07",
+  "name": "Report / documentation",
+  "domain": "professional",
+  "typicalMinutes": 60,
+  "defaultSplittable": true
+ },
+ {
+  "id": 8,
+  "code": "CAT08",
+  "name": "Meeting preparation",
+  "domain": "professional",
+  "typicalMinutes": 30,
+  "defaultSplittable": false
+ },
+ {
+  "id": 9,
+  "code": "CAT09",
+  "name": "Client work",
+  "domain": "professional",
+  "typicalMinutes": 75,
+  "defaultSplittable": true
+ },
+ {
+  "id": 10,
+  "code": "CAT10",
+  "name": "Admin email",
+  "domain": "professional",
+  "typicalMinutes": 20,
+  "defaultSplittable": false
+ },
+ {
+  "id": 11,
+  "code": "CAT11",
+  "name": "Reading",
+  "domain": "personal_development",
+  "typicalMinutes": 45,
+  "defaultSplittable": true
+ },
+ {
+  "id": 12,
+  "code": "CAT12",
+  "name": "Skill learning",
+  "domain": "personal_development",
+  "typicalMinutes": 60,
+  "defaultSplittable": true
+ },
+ {
+  "id": 13,
+  "code": "CAT13",
+  "name": "Hobby project",
+  "domain": "personal_development",
+  "typicalMinutes": 60,
+  "defaultSplittable": true
+ },
+ {
+  "id": 14,
+  "code": "CAT14",
+  "name": "Cleaning",
+  "domain": "household",
+  "typicalMinutes": 40,
+  "defaultSplittable": true
+ },
+ {
+  "id": 15,
+  "code": "CAT15",
+  "name": "Cooking",
+  "domain": "household",
+  "typicalMinutes": 50,
+  "defaultSplittable": false
+ },
+ {
+  "id": 16,
+  "code": "CAT16",
+  "name": "Laundry",
+  "domain": "household",
+  "typicalMinutes": 30,
+  "defaultSplittable": true
+ },
+ {
+  "id": 17,
+  "code": "CAT17",
+  "name": "Home repair",
+  "domain": "household",
+  "typicalMinutes": 60,
+  "defaultSplittable": false
+ },
+ {
+  "id": 18,
+  "code": "CAT18",
+  "name": "Exercise",
+  "domain": "health_fitness",
+  "typicalMinutes": 45,
+  "defaultSplittable": false
+ },
+ {
+  "id": 19,
+  "code": "CAT19",
+  "name": "Yoga / stretching",
+  "domain": "health_fitness",
+  "typicalMinutes": 30,
+  "defaultSplittable": false
+ },
+ {
+  "id": 20,
+  "code": "CAT20",
+  "name": "Health follow-up",
+  "domain": "health_fitness",
+  "typicalMinutes": 30,
+  "defaultSplittable": false
+ },
+ {
+  "id": 21,
+  "code": "CAT21",
+  "name": "Grocery run",
+  "domain": "shopping_errands",
+  "typicalMinutes": 60,
+  "defaultSplittable": false
+ },
+ {
+  "id": 22,
+  "code": "CAT22",
+  "name": "Errand",
+  "domain": "shopping_errands",
+  "typicalMinutes": 40,
+  "defaultSplittable": false
+ },
+ {
+  "id": 23,
+  "code": "CAT23",
+  "name": "Trip packing",
+  "domain": "travel_commute",
+  "typicalMinutes": 45,
+  "defaultSplittable": false
+ },
+ {
+  "id": 24,
+  "code": "CAT24",
+  "name": "Travel booking",
+  "domain": "travel_commute",
+  "typicalMinutes": 30,
+  "defaultSplittable": false
+ },
+ {
+  "id": 25,
+  "code": "CAT25",
+  "name": "Commute planning",
+  "domain": "travel_commute",
+  "typicalMinutes": 20,
+  "defaultSplittable": false
+ },
+ {
+  "id": 26,
+  "code": "CAT26",
+  "name": "Family visit",
+  "domain": "family_caregiving",
+  "typicalMinutes": 120,
+  "defaultSplittable": false
+ },
+ {
+  "id": 27,
+  "code": "CAT27",
+  "name": "Caregiving task",
+  "domain": "family_caregiving",
+  "typicalMinutes": 60,
+  "defaultSplittable": true
+ },
+ {
+  "id": 28,
+  "code": "CAT28",
+  "name": "Child homework help",
+  "domain": "family_caregiving",
+  "typicalMinutes": 45,
+  "defaultSplittable": true
+ },
+ {
+  "id": 29,
+  "code": "CAT29",
+  "name": "Bill payment",
+  "domain": "financial_admin",
+  "typicalMinutes": 15,
+  "defaultSplittable": false
+ },
+ {
+  "id": 30,
+  "code": "CAT30",
+  "name": "Tax / documents",
+  "domain": "financial_admin",
+  "typicalMinutes": 60,
+  "defaultSplittable": true
+ },
+ {
+  "id": 31,
+  "code": "CAT31",
+  "name": "Bank visit",
+  "domain": "financial_admin",
+  "typicalMinutes": 45,
+  "defaultSplittable": false
+ },
+ {
+  "id": 32,
+  "code": "CAT32",
+  "name": "Movie / leisure",
+  "domain": "entertainment",
+  "typicalMinutes": 120,
+  "defaultSplittable": false
+ },
+ {
+  "id": 33,
+  "code": "CAT33",
+  "name": "Gaming / hobby play",
+  "domain": "entertainment",
+  "typicalMinutes": 60,
+  "defaultSplittable": true
+ },
+ {
+  "id": 34,
+  "code": "CAT34",
+  "name": "Inbox clean-up",
+  "domain": "digital",
+  "typicalMinutes": 25,
+  "defaultSplittable": true
+ },
+ {
+  "id": 35,
+  "code": "CAT35",
+  "name": "Online course module",
+  "domain": "digital",
+  "typicalMinutes": 50,
+  "defaultSplittable": true
+ },
+ {
+  "id": 36,
+  "code": "CAT36",
+  "name": "Backup / updates",
+  "domain": "digital",
+  "typicalMinutes": 20,
+  "defaultSplittable": false
+ },
+ {
+  "id": 37,
+  "code": "CAT37",
+  "name": "Meditation",
+  "domain": "wellness",
+  "typicalMinutes": 20,
+  "defaultSplittable": false
+ },
+ {
+  "id": 38,
+  "code": "CAT38",
+  "name": "Journaling",
+  "domain": "wellness",
+  "typicalMinutes": 15,
+  "defaultSplittable": false
+ }
+]

@@ -6,9 +6,9 @@ const { loadConfig, assertMlConfigured, DEFAULT_ML_SERVICE_URL, DEFAULT_ML_TIMEO
 describe('ML service configuration', () => {
   it('defaults (127.0.0.1:8000, 10 s) apply to development, test and unset', () => {
     for (const env of [{ NODE_ENV: 'development' }, { NODE_ENV: 'test' }, {}, { NODE_ENV: 'prod' }]) {
-      const c = loadConfig(env); assert.deepEqual({ ...c.mlService }, { baseUrl: 'http://127.0.0.1:8000', timeoutMs: 10000 }); assert.doesNotThrow(() => assertMlConfigured(c));
+      const c = loadConfig(env); assert.deepEqual({ ...c.mlService }, { baseUrl: 'http://127.0.0.1:8000', timeoutMs: 45000 }); assert.doesNotThrow(() => assertMlConfigured(c));
     }
-    assert.equal(DEFAULT_ML_SERVICE_URL, 'http://127.0.0.1:8000'); assert.equal(DEFAULT_ML_TIMEOUT_MS, 10000);
+    assert.equal(DEFAULT_ML_SERVICE_URL, 'http://127.0.0.1:8000'); assert.equal(DEFAULT_ML_TIMEOUT_MS, 45000);
   });
   it('staging/production have no default: loadConfig still works, assertMlConfigured fails clearly, no URL is invented', () => {
     for (const NODE_ENV of ['production', 'staging']) {
@@ -29,7 +29,7 @@ describe('ML service configuration', () => {
   it('validates ML_SERVICE_TIMEOUT_MS (integer 100-120000)', () => {
     assert.equal(loadConfig({ ML_SERVICE_TIMEOUT_MS: '2500' }).mlService.timeoutMs, 2500); assert.equal(loadConfig({ ML_SERVICE_TIMEOUT_MS: ' 100 ' }).mlService.timeoutMs, 100); assert.equal(loadConfig({ ML_SERVICE_TIMEOUT_MS: '120000' }).mlService.timeoutMs, 120000);
     for (const bad of ['99', '120001', '1.5', '-5', 'abc', '1e4', '0']) assert.throws(() => loadConfig({ ML_SERVICE_TIMEOUT_MS: bad }), /Invalid ML_SERVICE_TIMEOUT_MS/, bad);
-    assert.equal(loadConfig({ ML_SERVICE_TIMEOUT_MS: '' }).mlService.timeoutMs, 10000);
+    assert.equal(loadConfig({ ML_SERVICE_TIMEOUT_MS: '' }).mlService.timeoutMs, 45000);
   });
   it('config stays immutable and Stage 5.1 settings are unaffected', () => {
     const c = loadConfig({ PORT: '6001', NODE_ENV: 'development' }); assert.throws(() => { c.mlService.timeoutMs = 1; }, TypeError);

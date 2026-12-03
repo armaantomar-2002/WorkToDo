@@ -1,60 +1,69 @@
-"""Pydantic schemas. Requests are structural only: domain validation stays in the engine (InputValidationError) so rules are unchanged."""
+"""Request / response schemas of the ranking service (structural validation; domain checks happen in the adapter)."""
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class TaskIn(BaseModel):
-    model_config = ConfigDict(extra='allow')
-    task_id: Any = None; task_name: Any = None; start_date: Any = None; due_date: Any = None
-    importance: Any = None; goal_contribution: Any = None; consequence_of_delay: Any = None; complexity: Any = None
-    estimated_duration_minutes: Any = None; minimum_session_minutes: Any = None; is_splittable: Any = None
-    preferred_time: Any = None; dependency_status: Any = None; status: Any = None
+class RankTask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    title: str = ""
+    category_id: int = Field(ge=1, le=38)
+    priority: int = Field(ge=1, le=5)
+    importance: Optional[int] = Field(default=None, ge=1, le=5)
+    remaining_minutes: int = Field(ge=1, le=100000)
+    splittable: bool = False
+    min_session_minutes: Optional[int] = Field(default=None, ge=1)
+    available_from: Optional[str] = None
+    deadline: Optional[str] = None
+    deadline_type: str = Field(default="none", pattern="^(hard|soft|none)$")
+    created_at: Optional[str] = None
 
 
-class SessionIn(BaseModel):
-    model_config = ConfigDict(extra='allow')
-    session_timestamp: Any = None; available_time_minutes: Any = None; longest_free_slot_minutes: Any = None
-    current_time_period: Any = None; energy_level: Any = None; focus_level: Any = None
+class FixedBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: str
+    end: str
 
 
-class RecommendRequest(BaseModel):
-    session: SessionIn
-    tasks: List[TaskIn]
-    top_k: Optional[int] = Field(default=None, ge=1, description='Return only the first k ranked tasks (default: all)')
+class RankRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    now: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
+    tasks: List[RankTask] = Field(max_length=500)
+    fixed: List[FixedBlock] = Field(default_factory=list, max_length=2000)
+    day_start: str = Field(default="06:00", pattern=r"^\d{2}:\d{2}$")
+    day_end: str = Field(default="22:00", pattern=r"^\d{2}:\d{2}$")
 
 
-class RankedTask(BaseModel):
-    rank: int; task_id: Any; task_name: Any = None; ml_score: float; category: str; startable_now: bool; reason: str
-    urgency: float; importance: float; goal_contribution: float; feasibility: float
-    consequence_of_delay: float; timing_suitability: float; energy_suitability: float
+class ScoreOut(BaseModel):
+    id: str
+    rank: int
+    score: float
+    ranker_score: float
+    p_accept: Optional[float] = None
+    p_complete: Optional[float] = None
+    p_feasible: Optional[float] = None
+    reason: str
+    reasons: List[str]
 
 
-class ExcludedTask(BaseModel):
-    task_id: Any; exclusion_reason: str
-
-
-class Summary(BaseModel):
-    total_tasks: int; eligible: int; excluded: int; returned: int; startable_now: int
-
-
-class RecommendResponse(BaseModel):
-    ranked: List[RankedTask]; excluded: List[ExcludedTask]; summary: Summary
+class RankResponse(BaseModel):
+    engine: str
+    scores: List[ScoreOut]
+    note: Optional[str] = None
+    session: Optional[Dict[str, Any]] = None
 
 
 class HealthResponse(BaseModel):
-    status: str; api_running: bool; model_loaded: bool; preprocessor_loaded: bool; config_loaded: bool; ready: bool
-    warnings: List[str] = []; error: Optional[Dict[str, str]] = None
-
-
-class FactorInfo(BaseModel):
-    name: str; weight: float
-
-
-class ModelInfoResponse(BaseModel):
-    model_config = ConfigDict(protected_namespaces=())   # fields named model_name/model_type
-    model_name: Optional[str]; model_type: str; framework: str; factors: List[FactorInfo]; weights: Dict[str, float]
-    score_range: List[int]; trained_at: Optional[str] = None; artifact_fingerprint: str; api_version: str; notes: List[str] = []
+    status: str
+    ready: bool
+    engine: Optional[str] = None
+    protocol: Optional[str] = None
+    warnings: List[str] = []
+    error: Optional[Dict[str, str]] = None
 
 
 class ErrorResponse(BaseModel):
-    error: str; message: str; errors: Optional[List[Dict[str, Any]]] = None; error_id: Optional[str] = None
+    error: str
+    message: str
+    errors: Optional[List[Dict[str, Any]]] = None
+    error_id: Optional[str] = None

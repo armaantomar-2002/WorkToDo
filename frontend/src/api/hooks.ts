@@ -2,14 +2,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type {
-  AuthSessionInfo, DashboardSummary, DependencyView, Feedback, FeedbackType, FocusTimer, TimerStartInput, FocusSession, FocusSessionInput, InsightsSessions, InsightsSummary, InsightsTasks, Page, Preferences,
-  Appointment, AppointmentHistoryEntry, AppointmentImpact, AppointmentInput, CalendarData, GenerateOptions, PostponeResult, PostponementHistory, ScheduleDiff, ScheduleMeta, ScheduleView, UnavailablePeriod,
-  RunDetail, RunInput, RunListItem, Task, TaskFilters, TaskInput, TaskStatus, User,
+  AuthSessionInfo, DashboardSummary, DependencyView, FocusTimer, TimerStartInput, FocusSession, FocusSessionInput, InsightsSessions, InsightsSummary, InsightsTasks, Page, Preferences,
+  PlanCalendar, PlanView, Task, TaskFilters, TaskInput, TaskStatus, UnavailablePeriod, User,
 } from '../lib/types';
 
 const invalidate = (qc: QueryClient, ...roots: string[]) => Promise.all(roots.map((r) => qc.invalidateQueries({ queryKey: [r] })));
 // The server regenerates the schedule DRAFT after any of these changes, so the schedule/calendar queries must be refetched too.
-const taskChanged = (qc: QueryClient) => invalidate(qc, 'tasks', 'dashboard', 'insights', 'dependencies', 'schedule', 'calendar', 'history');
+const taskChanged = (qc: QueryClient) => invalidate(qc, 'tasks', 'dashboard', 'insights', 'dependencies', 'plan', 'calendar');
 
 export const useTasks = (filters: TaskFilters) => useQuery({
   queryKey: ['tasks', filters], placeholderData: keepPreviousData,
@@ -21,14 +20,10 @@ export const useSetTaskStatus = () => { const qc = useQueryClient(); return useM
 export const useDeleteTask = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (id: string) => api.del(`/tasks/${id}`), onSuccess: () => taskChanged(qc) }); };
 
 export const useSessions = (page: number, pageSize = 10) => useQuery({ queryKey: ['sessions', page, pageSize], placeholderData: keepPreviousData, queryFn: () => api.get<Page<FocusSession>>('/sessions', { page, pageSize }) });
-const sessionChanged = (qc: QueryClient) => invalidate(qc, 'sessions', 'dashboard', 'insights', 'history');
+const sessionChanged = (qc: QueryClient) => invalidate(qc, 'sessions', 'dashboard', 'insights');
 export const useCreateSession = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (i: FocusSessionInput) => api.post<{ session: FocusSession }>('/sessions', i).then((r) => r.session), onSuccess: () => sessionChanged(qc) }); };
 export const useUpdateSession = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: Partial<FocusSessionInput> }) => api.patch<{ session: FocusSession }>(`/sessions/${id}`, patch).then((r) => r.session), onSuccess: () => sessionChanged(qc) }); };
 export const useDeleteSession = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (id: string) => api.del(`/sessions/${id}`), onSuccess: () => sessionChanged(qc) }); };
-
-export const useRunRecommendation = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (input: RunInput) => api.post<RunDetail>('/recommendations/runs', input), onSuccess: () => invalidate(qc, 'history', 'dashboard') }); };
-export const useHistory = (page: number, enabled = true) => useQuery({ queryKey: ['history', page], enabled, placeholderData: keepPreviousData, queryFn: () => api.get<Page<RunListItem>>('/recommendations/history', { page, pageSize: 8 }) });
-export const useRunDetail = (id: string | null) => useQuery({ queryKey: ['history', 'detail', id], enabled: !!id, queryFn: () => api.get<RunDetail>(`/recommendations/history/${id}`) });
 
 export const useDashboard = () => useQuery({ queryKey: ['dashboard'], queryFn: () => api.get<DashboardSummary>('/dashboard/summary') });
 export const useInsightsSummary = (range: number) => useQuery({ queryKey: ['insights', 'summary', range], queryFn: () => api.get<InsightsSummary>('/insights/summary', { range }) });
@@ -37,14 +32,14 @@ export const useInsightsSessions = (range: number) => useQuery({ queryKey: ['ins
 
 export const usePreferences = (enabled = true) => useQuery({ queryKey: ['preferences'], enabled, queryFn: () => api.get<{ preferences: Preferences }>('/users/preferences').then((r) => r.preferences) });
 export const useUpdatePreferences = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (p: Partial<Preferences>) => api.patch<{ preferences: Preferences }>('/users/preferences', p).then((r) => r.preferences), onSuccess: (prefs) => { qc.setQueryData(['preferences'], prefs); return invalidate(qc, 'dashboard', 'insights', 'schedule', 'calendar'); } }); };
-export const useUpdateProfile = () => useMutation({ mutationFn: (p: { fullName?: string; email?: string; currentPassword?: string }) => api.patch<{ user: User }>('/users/me', p).then((r) => r.user) });
+export const useUpdateProfile = () => useMutation({ mutationFn: (p: { fullName?: string; email?: string; currentPassword?: string; profession?: string }) => api.patch<{ user: User }>('/users/me', p).then((r) => r.user) });
 export const useChangePassword = () => useMutation({ mutationFn: (p: { currentPassword: string; newPassword: string }) => api.post<{ ok: true }>('/auth/change-password', p) });
 export const useAuthSessions = () => useQuery({ queryKey: ['auth-sessions'], queryFn: () => api.get<{ sessions: AuthSessionInfo[] }>('/auth/sessions').then((r) => r.sessions) });
 export const useRevokeAuthSession = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (id: string) => api.del<{ ok: true; revokedCurrent: boolean }>(`/auth/sessions/${id}`), onSuccess: () => invalidate(qc, 'auth-sessions') }); };
 export const useRevokeOtherSessions = () => { const qc = useQueryClient(); return useMutation({ mutationFn: () => api.del<{ revoked: number }>('/auth/sessions'), onSuccess: () => invalidate(qc, 'auth-sessions') }); };
 
 // ---- focus timer (server is the source of truth; the browser only renders)
-const timerChanged = (qc: QueryClient) => invalidate(qc, 'timer', 'timer-history', 'dashboard', 'insights', 'tasks', 'schedule', 'calendar');
+const timerChanged = (qc: QueryClient) => invalidate(qc, 'timer', 'timer-history', 'dashboard', 'insights', 'tasks');
 export const useActiveTimer = () => useQuery({
   queryKey: ['timer', 'active'], refetchOnWindowFocus: true, refetchOnReconnect: true,
   refetchInterval: (q) => (q.state.data ? 30_000 : false), // periodic resync while a timer exists
@@ -68,33 +63,19 @@ export const useDependencies = (taskId: string | null) => useQuery({ queryKey: [
 export const useAddDependency = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ taskId, dependsOnTaskId }: { taskId: string; dependsOnTaskId: string }) => api.post<DependencyView>(`/tasks/${taskId}/dependencies`, { dependsOnTaskId }), onSuccess: () => taskChanged(qc) }); };
 export const useRemoveDependency = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ taskId, prerequisiteId }: { taskId: string; prerequisiteId: string }) => api.del<DependencyView>(`/tasks/${taskId}/dependencies/${prerequisiteId}`), onSuccess: () => taskChanged(qc) }); };
 
-// ---- recommendation feedback
-export const useSaveFeedback = () => useMutation({ mutationFn: ({ runId, itemId, feedbackType, comment }: { runId: string; itemId: string; feedbackType: FeedbackType; comment?: string | null }) => api.put<{ feedback: Feedback }>(`/recommendations/runs/${runId}/items/${itemId}/feedback`, { feedbackType, comment: comment ?? null }).then((r) => r.feedback) });
-export const useClearFeedback = () => useMutation({ mutationFn: ({ runId, itemId }: { runId: string; itemId: string }) => api.del(`/recommendations/runs/${runId}/items/${itemId}/feedback`) });
-
-// ---------- Planner ----------
-const plannerChanged = (qc: QueryClient) => invalidate(qc, 'calendar', 'schedule', 'dashboard');
-export const useCalendar = (from: string, to: string) => useQuery({ queryKey: ['calendar', from, to], placeholderData: keepPreviousData, queryFn: () => api.get<CalendarData>('/calendar', { from, to }) });
-export const useOpenSchedule = (kind: 'active' | 'draft') => useQuery({ queryKey: ['schedule', kind], queryFn: () => api.get<{ schedule: ScheduleView | null }>(`/schedules/${kind}`).then((r) => r.schedule) });
-export const useScheduleList = (enabled = true) => useQuery({ queryKey: ['schedule', 'list'], enabled, queryFn: () => api.get<{ schedules: ScheduleMeta[] }>('/schedules').then((r) => r.schedules) });
-export const useScheduleDiff = (id: string | null) => useQuery({ queryKey: ['schedule', 'diff', id], enabled: !!id, queryFn: () => api.get<ScheduleDiff>(`/schedules/${id}/diff`) });
-export const useScheduleVersion = (id: string | null) => useQuery({ queryKey: ['schedule', 'version', id], enabled: !!id, queryFn: () => api.get<ScheduleView>(`/schedules/${id}`) });
-export const useGenerateDraft = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (o: GenerateOptions) => api.post<ScheduleView>('/schedules/drafts', o), onSuccess: () => plannerChanged(qc) }); };
-export const useApproveDraft = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, revision }: { id: string; revision: number }) => api.post<ScheduleView>(`/schedules/${id}/approve`, { revision }), onSuccess: () => plannerChanged(qc) }); };
-export const useRejectDraft = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, revision }: { id: string; revision?: number }) => api.post(`/schedules/${id}/reject`, revision ? { revision } : {}), onSuccess: () => plannerChanged(qc) }); };
-export const useMoveBlock = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, blockId, start, revision, preview }: { id: string; blockId: string; start: string; revision: number; preview?: boolean }) => api.patch<ScheduleView & { valid: true }>(`/schedules/${id}/blocks/${blockId}`, { start, revision, ...(preview ? { preview: true } : {}) }), onSuccess: (_d, v) => { if (!v.preview) void plannerChanged(qc); } }); };
-export const useRemoveBlock = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, blockId, revision }: { id: string; blockId: string; revision: number }) => api.del<ScheduleView>(`/schedules/${id}/blocks/${blockId}`, { query: { revision } }), onSuccess: () => plannerChanged(qc) }); };
-export const useAddBreak = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, ...body }: { id: string; start: string; end: string; revision?: number; replan?: boolean }) => api.post<ScheduleView>(`/schedules/${id}/breaks`, body), onSuccess: () => plannerChanged(qc) }); };
-export const useAcceptBreak = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, blockId, revision }: { id: string; blockId: string; revision?: number }) => api.post<ScheduleView>(`/schedules/${id}/breaks/${blockId}/accept`, revision ? { revision } : {}), onSuccess: () => plannerChanged(qc) }); };
-export const useSkipBlock = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, blockId }: { id: string; blockId: string }) => api.post<ScheduleView>(`/schedules/${id}/blocks/${blockId}/skip`, {}), onSuccess: () => plannerChanged(qc) }); };
-
-export const useAppointmentHistory = (id: string | null) => useQuery({ queryKey: ['appointment-history', id], enabled: !!id, queryFn: () => api.get<{ history: AppointmentHistoryEntry[] }>(`/appointments/${id}/history`).then((r) => r.history) });
-export const useAppointment = (id: string | null) => useQuery({ queryKey: ['appointment', id], enabled: !!id, queryFn: () => api.get<{ appointment: Appointment }>(`/appointments/${id}`).then((r) => r.appointment) });
-export const useCreateAppointment = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (i: AppointmentInput) => api.post<{ appointment: Appointment; impact: AppointmentImpact }>('/appointments', i), onSuccess: () => plannerChanged(qc) }); };
-export const useUpdateAppointment = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: Partial<AppointmentInput> & { revision?: number } }) => api.patch<{ appointment: Appointment; impact: AppointmentImpact }>(`/appointments/${id}`, patch), onSuccess: (_d, v) => { void plannerChanged(qc); void invalidate(qc, 'appointment', 'appointment-history'); void v; } }); };
-export const useCancelAppointment = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, reason }: { id: string; reason?: string }) => api.post<{ appointment: Appointment; impact: AppointmentImpact }>(`/appointments/${id}/cancel`, reason ? { reason } : {}), onSuccess: () => { void plannerChanged(qc); void invalidate(qc, 'appointment', 'appointment-history'); } }); };
-export const useCreateUnavailable = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (i: { label?: string; startAt: string; endAt: string }) => api.post<{ period: UnavailablePeriod }>('/unavailable-periods', i), onSuccess: () => plannerChanged(qc) }); };
-export const useRemoveUnavailable = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (id: string) => api.del(`/unavailable-periods/${id}`), onSuccess: () => plannerChanged(qc) }); };
-export const usePostpone = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, ...body }: { id: string; days?: number; reason?: string; confirm?: boolean }) => api.post<PostponeResult>(`/tasks/${id}/postpone`, body), onSuccess: () => { void taskChanged(qc); void plannerChanged(qc); void invalidate(qc, 'postponements'); } }); };
-export const usePostponements = (id: string | null) => useQuery({ queryKey: ['postponements', id], enabled: !!id, queryFn: () => api.get<PostponementHistory>(`/tasks/${id}/postponements`) });
+// ---------- Plan: proposals -> accepted blocks (the Recommendations page) and the calendar (the Planner page) ----------
+const planChanged = (qc: QueryClient) => invalidate(qc, 'plan', 'calendar', 'dashboard');
+export const usePlan = () => useQuery({ queryKey: ['plan'], queryFn: () => api.get<PlanView>('/plan') });
+export const useGeneratePlan = () => { const qc = useQueryClient(); return useMutation({ mutationFn: () => api.post<PlanView>('/plan/generate', {}), onSuccess: (v) => { qc.setQueryData(['plan'], v); return invalidate(qc, 'calendar', 'dashboard'); } }); };
+export const useAcceptBlocks = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (sel: { all?: boolean; blockIds?: string[] }) => api.post<PlanView>('/plan/accept', sel), onSuccess: (v) => { qc.setQueryData(['plan'], v); return invalidate(qc, 'calendar', 'dashboard'); } }); };
+export const useApproveMoves = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (sel: { all?: boolean; blockIds?: string[] }) => api.post<PlanView>('/plan/approve-moves', sel), onSuccess: (v) => { qc.setQueryData(['plan'], v); return invalidate(qc, 'calendar', 'dashboard'); } }); };
+export const useEditBlock = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, startAt, endAt }: { id: string; startAt: string; endAt: string }) => api.post<PlanView>(`/plan/blocks/${id}/edit`, { startAt, endAt }), onSuccess: (v) => { qc.setQueryData(['plan'], v); return invalidate(qc, 'calendar', 'dashboard'); } }); };
+export const useDropBlock = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (id: string) => api.post<PlanView>(`/plan/blocks/${id}/drop`, {}), onSuccess: (v) => { qc.setQueryData(['plan'], v); return invalidate(qc, 'calendar', 'dashboard'); } }); };
+export const useDeletePlannedTask = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (taskId: string) => api.del<PlanView>(`/plan/tasks/${taskId}`), onSuccess: (v) => { if (v) qc.setQueryData(['plan'], v); return Promise.all([taskChanged(qc), planChanged(qc)]); } }); };
+export const useCalendar = (from: string, to: string) => useQuery({ queryKey: ['calendar', from, to], placeholderData: keepPreviousData, queryFn: () => api.get<PlanCalendar>('/plan/calendar', { from, to }) });
 export const useUnavailablePeriods = (from: string) => useQuery({ queryKey: ['calendar', 'unavailable', from], enabled: !!from, queryFn: () => api.get<{ periods: UnavailablePeriod[] }>('/unavailable-periods', { from }).then((r) => r.periods) });
+export const useCreateUnavailable = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (i: { label?: string; startAt: string; endAt: string }) => api.post<{ period: UnavailablePeriod }>('/unavailable-periods', i).then((r) => r.period), onSuccess: () => planChanged(qc) }); };
+export const useRemoveUnavailable = () => { const qc = useQueryClient(); return useMutation({ mutationFn: (id: string) => api.del(`/unavailable-periods/${id}`), onSuccess: () => planChanged(qc) }); };
+
+export interface PostponeResult { postponement: { id: string }; task: { id: string; dueDate: string | null; postponedUntil: string; postponeCount: number }; needsRecalculation: boolean; pastDeadline: boolean }
+export const usePostpone = () => { const qc = useQueryClient(); return useMutation({ mutationFn: ({ id, ...body }: { id: string; days?: number; reason?: string; confirm?: boolean }) => api.post<PostponeResult>(`/tasks/${id}/postpone`, body), onSuccess: () => taskChanged(qc) }); };

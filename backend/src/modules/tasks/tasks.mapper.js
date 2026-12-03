@@ -13,6 +13,8 @@ const toPublicTask = (t) => ({
   estimatedDurationMinutes: t.estimatedDurationMinutes, minimumSessionMinutes: t.minimumSessionMinutes ?? null, isSplittable: t.isSplittable,
   preferredTime: t.preferredTime, dependencyStatus: t.dependencyStatus, status: t.status,
   postponedUntil: formatDateOnly(t.postponedUntil), postponeCount: t.postponeCount ?? 0,
+  kind: t.kind ?? (fixedTimeOf(t) ? 'fixed' : 'flexible'), categoryId: t.categoryId ?? null, preferredStart: t.preferredStart ?? null, preferredEnd: t.preferredEnd ?? null,
+  strictDeadline: !!t.strictDeadline, routine: t.routine ?? 'none', routineDays: t.routineDays ?? [], prepareForTaskId: t.prepareForTaskId ?? null,
   appointmentId: fixedTimeOf(t) ? t.appointmentId : null, isFixedTime: !!fixedTimeOf(t), fixedTime: fixedTimeOf(t),
   createdAt: toIso(t.createdAt), updatedAt: toIso(t.updatedAt), completedAt: toIso(t.completedAt),
 });

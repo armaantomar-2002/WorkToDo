@@ -11,25 +11,26 @@ import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { AvailabilityTab } from '../components/planner/AvailabilityTab';
 import { fieldErrorsOf, messageOf } from '../lib/api';
+import { PROFESSIONS } from '../lib/categories';
 import { formatInstant } from '../lib/format';
 import { LEVEL, TIME_PERIOD, type Preferences } from '../lib/types';
 
 type Tab = 'profile' | 'security' | 'preferences' | 'availability';
 
-const profileSchema = z.object({ fullName: z.string().trim().min(1, 'Full name is required').max(120), email: z.string().trim().min(1, 'Email is required').email('Enter a valid email address'), currentPassword: z.string() });
+const profileSchema = z.object({ fullName: z.string().trim().min(1, 'Full name is required').max(120), email: z.string().trim().min(1, 'Email is required').email('Enter a valid email address'), currentPassword: z.string(), profession: z.string() });
 type ProfileValues = z.infer<typeof profileSchema>;
 
 function ProfileTab() {
   const { user, setUser } = useAuth(); const update = useUpdateProfile(); const toast = useToast();
   const [error, setFormError] = useState<string | null>(null);
-  const { register, handleSubmit, watch, reset, setError, formState: { errors, isSubmitting } } = useForm<ProfileValues>({ resolver: zodResolver(profileSchema), defaultValues: { fullName: user?.fullName ?? '', email: user?.email ?? '', currentPassword: '' } });
+  const { register, handleSubmit, watch, reset, setError, formState: { errors, isSubmitting } } = useForm<ProfileValues>({ resolver: zodResolver(profileSchema), defaultValues: { fullName: user?.fullName ?? '', email: user?.email ?? '', currentPassword: '', profession: user?.profession ?? '' } });
   const emailChanged = watch('email').trim().toLowerCase() !== (user?.email ?? '');
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
     if (emailChanged && !v.currentPassword) { setError('currentPassword', { message: 'Enter your current password to change your email' }); return; }
     try {
-      const next = await update.mutateAsync({ fullName: v.fullName, ...(emailChanged ? { email: v.email, currentPassword: v.currentPassword } : {}) });
-      setUser(next); reset({ fullName: next.fullName, email: next.email, currentPassword: '' }); toast.success('Profile updated');
+      const next = await update.mutateAsync({ fullName: v.fullName, ...(v.profession && v.profession !== user?.profession ? { profession: v.profession } : {}), ...(emailChanged ? { email: v.email, currentPassword: v.currentPassword } : {}) });
+      setUser(next); reset({ fullName: next.fullName, email: next.email, currentPassword: '', profession: next.profession ?? '' }); toast.success('Profile updated');
     } catch (e) {
       const f = fieldErrorsOf(e); let handled = false;
       for (const k of ['fullName', 'email'] as const) if (f[k]) { setError(k, { message: f[k] }); handled = true; }
@@ -42,6 +43,7 @@ function ProfileTab() {
         {error && <Alert tone="error">{error}</Alert>}
         <FormField label="Full Name" htmlFor="fullName" error={errors.fullName?.message}><Input id="fullName" invalid={!!errors.fullName} {...register('fullName')} /></FormField>
         <FormField label="Email Address" htmlFor="email" error={errors.email?.message}><Input id="email" type="email" invalid={!!errors.email} {...register('email')} /></FormField>
+        <FormField label="What do you do?" htmlFor="profession" hint="Only used for default suggestions. It never changes how tasks are ranked."><Select id="profession" hasHint {...register('profession')}><option value="">Not set</option>{PROFESSIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></FormField>
         {emailChanged && <FormField label="Current Password" htmlFor="currentPassword" error={errors.currentPassword?.message} hint="Required to change your email address."><PasswordInput id="currentPassword" autoComplete="current-password" invalid={!!errors.currentPassword} hasHint {...register('currentPassword')} /></FormField>}
         <Button type="submit" loading={isSubmitting}>Update Profile</Button>
       </form></Card>

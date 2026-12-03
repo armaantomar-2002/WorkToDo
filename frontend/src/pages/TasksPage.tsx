@@ -3,23 +3,29 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, CalendarClock, Eye, Timer as TimerIcon, Lock, ListFilter, Pencil, Plus, Search, Trash2, ClipboardList } from 'lucide-react';
 import { PageHeader } from '../components/layout/AppShell';
 import { Button, Card, ConfirmDialog, EmptyState, ErrorState, ImportanceBadge, Input, Modal, Pagination, PillTabs, Select, Skeleton, StatusBadge, useToast } from '../components/ui';
-import { PostponeDialog } from '../components/planner/PlannerDialogs';
+import { PostponeDialog } from '../components/plan/PostponeDialog';
 import { useDashboard, useDeleteTask, useSetTaskStatus, useTasks } from '../api/hooks';
 import { TaskFormModal } from './TaskFormModal';
 import { DependencyManager } from '../components/tasks/DependencyManager';
 import { formatDate, formatMinutes } from '../lib/format';
 import { messageOf } from '../lib/api';
 import { useDebounced } from '../lib/useDebounced';
+import { categoryById } from '../lib/categories';
+import { ROUTINE_DAYS } from '../lib/taskForm';
 import { IMPORTANCE, TASK_STATUS, type Importance, type Task, type TaskStatus } from '../lib/types';
 
 type Tab = 'all' | 'pending' | 'completed';
-const SORTS = [['createdAt', 'Date created'], ['dueDate', 'Due date'], ['importance', 'Importance'], ['taskName', 'Name'], ['status', 'Status'], ['estimatedDurationMinutes', 'Duration']] as const;
+const SORTS = [['createdAt', 'Date created'], ['dueDate', 'Due date'], ['importance', 'Priority'], ['taskName', 'Name'], ['status', 'Status'], ['estimatedDurationMinutes', 'Duration']] as const;
 
 function TaskDetails({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const rows: [string, string][] = task ? [
-    ['Status', task.status], ['Importance', task.importance], ['Goal contribution', task.goalContribution], ['Consequence of delay', task.consequenceOfDelay],
-    ['Estimated duration', formatMinutes(task.estimatedDurationMinutes)], ['Splittable', task.isSplittable ? `Yes (min. session ${formatMinutes(task.minimumSessionMinutes)})` : 'No'], ['Preferred time', task.preferredTime],
-    ['Dependency', task.dependencyStatus], ['Start date', formatDate(task.startDate)], ['Due date', formatDate(task.dueDate)], ['Completed', task.completedAt ? formatDate(task.completedAt.slice(0, 10)) : '—'],
+    ['Status', task.status], ['Priority', task.importance], ['Type', task.isFixedTime ? 'Fixed (locked in time)' : 'Flexible'], ['Category', categoryById(task.categoryId)?.name ?? '—'],
+    ...(task.fixedTime ? [['When', `${formatDate(task.fixedTime.startAt.slice(0, 10))}, ${task.fixedTime.startAt.slice(11, 16)} – ${task.fixedTime.endAt.slice(11, 16)}`] as [string, string]] : []),
+    ['Total time', formatMinutes(task.estimatedDurationMinutes)], ['Splittable', task.isSplittable ? `Yes (min. session ${formatMinutes(task.minimumSessionMinutes)})` : 'No'],
+    ['Preferred time', task.preferredStart && task.preferredEnd ? `${task.preferredStart.slice(0, 5)} – ${task.preferredEnd.slice(0, 5)} (soft)` : 'No preference'],
+    ['Routine', task.routine === 'none' ? 'Does not repeat' : task.routine === 'daily' ? 'Every day' : `Weekly (${task.routineDays.map((d) => ROUTINE_DAYS.find((x) => x.value === d)?.label).join(', ')})`],
+    ['Deadline', task.dueDate ? `${formatDate(task.dueDate)} (${task.strictDeadline ? 'strict' : 'soft'})` : 'None'],
+    ['Dependency', task.dependencyStatus], ['Start date', formatDate(task.startDate)], ['Completed', task.completedAt ? formatDate(task.completedAt.slice(0, 10)) : '—'],
   ] : [];
   return (
     <Modal open={!!task} onClose={onClose} title={task?.taskName ?? 'Task'} wide footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
@@ -83,7 +89,7 @@ export default function TasksPage() {
       {showFilters && (
         <Card id="task-filters" className="mb-4 grid gap-3 p-4 sm:grid-cols-4">
           <label className="text-xs font-medium text-muted">Status<Select aria-label="Filter by status" value={tab === 'all' ? statusFilter : ''} disabled={tab !== 'all'} onChange={(e) => setStatusFilter(e.target.value as '' | TaskStatus)}><option value="">All statuses</option>{TASK_STATUS.map((s) => <option key={s}>{s}</option>)}</Select></label>
-          <label className="text-xs font-medium text-muted">Importance<Select aria-label="Filter by importance" value={importanceFilter} onChange={(e) => setImportanceFilter(e.target.value as '' | Importance)}><option value="">All</option>{IMPORTANCE.map((s) => <option key={s}>{s}</option>)}</Select></label>
+          <label className="text-xs font-medium text-muted">Priority<Select aria-label="Filter by priority" value={importanceFilter} onChange={(e) => setImportanceFilter(e.target.value as '' | Importance)}><option value="">All</option>{IMPORTANCE.map((s) => <option key={s}>{s}</option>)}</Select></label>
           <label className="text-xs font-medium text-muted">Sort by<Select aria-label="Sort by" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></label>
           <label className="text-xs font-medium text-muted">Order<Select aria-label="Sort order" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as 'asc' | 'desc')}><option value="desc">Descending</option><option value="asc">Ascending</option></Select></label>
         </Card>
@@ -101,7 +107,7 @@ export default function TasksPage() {
                 <table className="w-full min-w-[680px] text-left text-sm">
                   <thead className="border-b border-line text-xs text-muted"><tr>
                     <th className="w-10 px-4 py-3"><span className="sr-only">Complete</span></th><th className="px-2 py-3 font-semibold">Task</th><th className="px-3 py-3 font-semibold">Due Date</th>
-                    <th className="px-3 py-3 font-semibold">Importance</th><th className="px-3 py-3 font-semibold">Status</th><th className="px-4 py-3 text-right font-semibold">Actions</th></tr></thead>
+                    <th className="px-3 py-3 font-semibold">Priority</th><th className="px-3 py-3 font-semibold">Status</th><th className="px-4 py-3 text-right font-semibold">Actions</th></tr></thead>
                   <tbody className="divide-y divide-line">
                     {data.items.map((t) => (
                       <tr key={t.id} className="hover:bg-surface-2/60">

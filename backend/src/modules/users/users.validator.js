@@ -4,6 +4,7 @@ const { LEVEL, TIME_PERIOD, THEME, NOTIFICATION } = require('../../constants/dom
 
 const profileInput = (b) => validateBody(b, {
   fullName: { type: 'string', minLength: 1, maxLength: 120 }, email: { type: 'email' }, currentPassword: { type: 'string', trim: false, minLength: 1, maxLength: 128 },
+  profession: { type: 'enum', values: require('../../constants/domain').PROFESSION },
 }, { partial: true });
 const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const preferencesInput = (b) => {

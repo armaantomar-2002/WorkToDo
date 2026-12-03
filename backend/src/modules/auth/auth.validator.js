@@ -1,11 +1,12 @@
 'use strict';
 const { validateBody } = require('../../http/validate');
+const { PROFESSION } = require('../../constants/domain');
 const { assertPasswordPolicy } = require('../../auth/password');
 
 const rawPassword = { type: 'string', required: true, trim: false, minLength: 1, maxLength: 128 }; // policy is checked separately
 
 const registerInput = (b) => {
-  const d = validateBody(b, { fullName: { type: 'string', required: true, minLength: 1, maxLength: 120 }, email: { type: 'email', required: true }, password: rawPassword, rememberMe: { type: 'boolean' } });
+  const d = validateBody(b, { fullName: { type: 'string', required: true, minLength: 1, maxLength: 120 }, email: { type: 'email', required: true }, password: rawPassword, profession: { type: 'enum', values: PROFESSION }, rememberMe: { type: 'boolean' } });
   assertPasswordPolicy(d.password);
   return d;
 };

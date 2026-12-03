@@ -34,13 +34,16 @@ function createMemoryPrisma() {
     if (model === 'focusTimer') Object.assign(row, { endedAt: null, actualFocusedSeconds: null, totalPausedSeconds: null, taskId: null, taskNameSnapshot: null, focusSessionId: null, ...data });
     if (model === 'focusTimerPause') Object.assign(row, { resumedAt: null, ...data });
     if (model === 'recommendationFeedback') Object.assign(row, { comment: null, ...data });
+    if (model === 'task') Object.assign(row, { kind: 'flexible', categoryId: null, preferredStart: null, preferredEnd: null, strictDeadline: false, routine: 'none', routineDays: [], prepareForTaskId: null, ...data, id: row.id });
     if (model === 'task') Object.assign(row, { postponedUntil: null, postponeCount: 0, ...data, id: row.id });
     if (model === 'appointment') Object.assign(row, { status: 'scheduled', cancelledAt: null, revision: 1, description: null, location: null, preparationBufferMinutes: 0, travelBufferMinutes: 0, importance: 'Medium', consequenceOfDelay: 'Moderate', ...data, id: row.id });
     if (model === 'appointmentHistory') Object.assign(row, { previousStartAt: null, previousEndAt: null, newStartAt: null, newEndAt: null, previousTitle: null, note: null, ...data, id: row.id });
     if (model === 'scheduleVersion') Object.assign(row, { revision: 1, approvedAt: null, rejectedAt: null, supersededAt: null, basedOnId: null, recommendationRunId: null, ...data, id: row.id });
     if (model === 'scheduledBlock') Object.assign(row, { taskId: null, taskNameSnapshot: null, sessionIndex: 1, sessionCount: 1, source: 'engine', status: 'planned', reason: null, warnings: null, ...data, id: row.id });
     if (model === 'taskPostponement') Object.assign(row, { originalDueDate: null, previousPostponedUntil: null, reason: null, ...data, id: row.id });
-    if (model === 'user') Object.assign(row, { isActive: true, isEmailVerified: false, ...data });
+    if (model === 'planBlock') Object.assign(row, { status: 'proposed', partIndex: 1, partCount: 1, tag: 'proposed', reason: '', mlScore: null, changed: false, movedFromStart: null, movedFromEnd: null, ...data, id: row.id });
+    if (model === 'planFeedback') Object.assign(row, { taskId: null, startAt: null, endAt: null, detail: null, ...data, id: row.id });
+    if (model === 'user') Object.assign(row, { profession: null, planMeta: null, isActive: true, isEmailVerified: false, ...data });
     if (model === 'passwordResetToken') Object.assign(row, { usedAt: null, ...data });
     return row;
   };
@@ -126,7 +129,7 @@ function createMemoryPrisma() {
   });
 
   const db = { _tables: tables };
-  for (const m of ['user', 'userPreferences', 'authSession', 'passwordResetToken', 'task', 'focusSession', 'recommendationRun', 'recommendationItem', 'recommendationExclusion', 'taskDependency', 'focusTimer', 'focusTimerPause', 'recommendationFeedback', 'appointment', 'appointmentHistory', 'unavailablePeriod', 'scheduleVersion', 'scheduledBlock', 'taskPostponement']) db[m] = modelApi(m);
+  for (const m of ['user', 'userPreferences', 'authSession', 'passwordResetToken', 'task', 'focusSession', 'recommendationRun', 'recommendationItem', 'recommendationExclusion', 'taskDependency', 'focusTimer', 'focusTimerPause', 'recommendationFeedback', 'appointment', 'appointmentHistory', 'unavailablePeriod', 'scheduleVersion', 'scheduledBlock', 'taskPostponement', 'planBlock', 'planFeedback']) db[m] = modelApi(m);
   // Transactions roll back on error (snapshot/restore), so atomicity of multi-record changes can be tested. Stand-in only: no isolation/locking.
   let chain = Promise.resolve();
   // Transactions are SERIALISED (like the per-user FOR UPDATE lock in production) so a rollback can never undo another transaction's commit. Stand-in only.

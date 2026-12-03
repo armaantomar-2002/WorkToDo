@@ -13,20 +13,15 @@ function testConfig(extra = {}) {
   return config;
 }
 
-/** Deterministic stand-in for the Python service (the real engine is covered by test-live/). Mirrors the Python wire format. */
+/** Deterministic stand-in for the Python ranking service (the real engine is covered by worktodo_service tests). Mirrors the /v2/rank wire format. */
 function fakeMlClient(calls = []) {
-  const FACTORS = { urgency: 60, importance: 70, goal_contribution: 50, feasibility: 80, consequence_of_delay: 40, timing_suitability: 90, energy_suitability: 75 };
   return {
     calls,
-    async recommend(payload) {
+    async rank(payload) {
       calls.push(payload);
-      const active = payload.tasks.filter((t) => t.status === 'Pending' || t.status === 'In Progress');
-      const inactive = payload.tasks.filter((t) => !active.includes(t));
-      let ranked = active.map((t, i) => ({ rank: i + 1, task_id: t.task_id, task_name: t.task_name ?? null, ml_score: 95 - i * 3, category: i === 0 ? 'Do now' : i < 3 ? 'Do next' : 'Schedule later', startable_now: true, reason: `Ranked #${i + 1}`, ...FACTORS }));
-      if (payload.top_k) ranked = ranked.slice(0, payload.top_k);
-      return { ranked, excluded: inactive.map((t) => ({ task_id: t.task_id, exclusion_reason: 'Task not active' })), summary: { total_tasks: payload.tasks.length, eligible: active.length, excluded: inactive.length, returned: ranked.length, startable_now: ranked.length } };
+      return { engine: 'fake', scores: payload.tasks.map((t, i) => ({ id: t.id, rank: i + 1, score: t.priority - i * 0.01, reason: 'good overall fit for now', reasons: ['good overall fit for now'] })) };
     },
-    async checkReadiness() { return { status: 'ok', ready: true, modelLoaded: true, preprocessorLoaded: true }; },
+    async checkReadiness() { return { status: 'ok', ready: true, engine: 'fake' }; },
   };
 }
 

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../test/utils';
-import { FeedbackBar } from './recommendations/FeedbackBar';
 import { DependencyManager } from './tasks/DependencyManager';
 import { FocusTimerPanel } from './timer/FocusTimerPanel';
 import type { FocusTimer, Task } from '../lib/types';
@@ -13,38 +12,16 @@ const h = vi.hoisted(() => ({
 }));
 const mutation = (fn: ReturnType<typeof vi.fn>) => ({ mutate: (v: unknown, o?: { onSuccess?: (r: unknown) => void }) => fn(v, o), isPending: false, variables: undefined });
 vi.mock('../api/hooks', () => ({
-  useSaveFeedback: () => mutation(h.save), useClearFeedback: () => mutation(h.clear),
   useDependencies: () => h.dependencies.current, useAddDependency: () => mutation(h.add), useRemoveDependency: () => mutation(h.remove),
   useTasks: () => h.tasks.current, useActiveTimer: () => h.active.current, useStartTimer: () => mutation(h.start), useTimerAction: () => mutation(h.act),
 }));
 
-const fb = (feedbackType: string, comment: string | null = null) => ({ feedbackType, comment, createdAt: '', updatedAt: '' });
 const TASK = { id: 't1', taskName: 'Main', status: 'Pending', dependencyStatus: 'Blocked' } as Task;
 const task = (id: string, name: string, status = 'Pending', est = 45) => ({ id, taskName: name, status, estimatedDurationMinutes: est, dependencyStatus: 'No dependency' });
 const timer = (extra: Partial<FocusTimer> = {}): FocusTimer => ({ id: 'tm1', status: 'running', taskId: 't1', taskName: 'Main', focusSessionId: null, plannedDurationMinutes: 25, plannedSeconds: 1500, startedAt: '2026-11-24T10:00:00.000Z', endedAt: null, elapsedSeconds: 300, pausedSeconds: 0, remainingSeconds: 1200, overtimeSeconds: 0, isOvertime: false, pauses: [], serverNow: '2026-11-24T10:05:00.000Z', ...extra });
 
 beforeEach(() => { Object.values(h).forEach((v) => { if (typeof v === 'function') (v as ReturnType<typeof vi.fn>).mockReset(); });
   h.tasks.current = { isPending: false, data: { items: [task('t1', 'Main'), task('t2', 'Other'), task('t3', 'Third')] } }; });
-
-describe('FeedbackBar', () => {
-  it('saves the chosen option to the API and marks it pressed', async () => {
-    h.save.mockImplementation((_v, o) => o?.onSuccess?.(fb('helpful')));
-    renderWithProviders(<FeedbackBar runId="r1" itemId="i1" taskName="Main" initial={null} />);
-    await userEvent.click(screen.getByRole('button', { name: /^Helpful/ }));
-    expect(h.save).toHaveBeenCalledWith({ runId: 'r1', itemId: 'i1', feedbackType: 'helpful', comment: null }, expect.anything());
-    expect(screen.getByRole('button', { name: /^Helpful/ })).toHaveAttribute('aria-pressed', 'true'); expect(screen.getByText('Saved')).toBeInTheDocument();
-  });
-  it('shows previously saved feedback (history) and can replace, annotate and clear it', async () => {
-    h.save.mockImplementation((v, o) => o?.onSuccess?.(fb(v.feedbackType, v.comment))); h.clear.mockImplementation((_v, o) => o?.onSuccess?.(undefined));
-    renderWithProviders(<FeedbackBar runId="r1" itemId="i1" taskName="Main" initial={fb('not_helpful') as never} />);
-    expect(screen.getByRole('button', { name: /^Not helpful/ })).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(screen.getByRole('button', { name: /^Already done/ })); expect(h.save).toHaveBeenLastCalledWith(expect.objectContaining({ feedbackType: 'already_done' }), expect.anything());
-    await userEvent.click(screen.getByRole('button', { name: 'Add note' })); await userEvent.type(screen.getByLabelText('Feedback note'), 'finished yesterday'); await userEvent.click(screen.getByRole('button', { name: 'Save note' }));
-    expect(h.save).toHaveBeenLastCalledWith({ runId: 'r1', itemId: 'i1', feedbackType: 'already_done', comment: 'finished yesterday' }, expect.anything());
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' })); expect(h.clear).toHaveBeenCalledWith({ runId: 'r1', itemId: 'i1' }, expect.anything());
-    expect(screen.getByRole('button', { name: /^Already done/ })).toHaveAttribute('aria-pressed', 'false');
-  });
-});
 
 describe('DependencyManager', () => {
   beforeEach(() => { h.dependencies.current = { isPending: false, isError: false, data: { taskId: 't1', dependencyStatus: 'Blocked', prerequisites: [{ id: 't2', taskName: 'Other', status: 'Pending', dueDate: null, isBlocking: true }], dependents: [{ id: 't9', taskName: 'Later', status: 'Pending' }] } }; });

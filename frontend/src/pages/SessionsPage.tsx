@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { CalendarClock, Clock, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { CalendarClock, Clock, Pencil, Trash2 } from 'lucide-react';
 import { PageHeader } from '../components/layout/AppShell';
 import { Alert, Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorState, FormField, Input, Pagination, Select, Skeleton, useToast } from '../components/ui';
 import { useCreateSession, useDeleteSession, usePreferences, useSessions, useUpdateSession } from '../api/hooks';
@@ -32,7 +31,7 @@ export default function SessionsPage() {
   const [editing, setEditing] = useState<FocusSession | null>(null);
   const [deleting, setDeleting] = useState<FocusSession | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const toast = useToast(); const navigate = useNavigate();
+  const toast = useToast();
   const { register, handleSubmit, reset, setError, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(sessionSchema) });
 
   const blank = (): Values => ({ sessionDateTime: toInputDateTime(nowLocal()), availableTimeMinutes: 60, longestFreeSlotMinutes: 60, energyLevel: prefs.data?.defaultEnergyLevel ?? 'Medium', focusLevel: prefs.data?.defaultFocusLevel ?? 'Medium', currentTimePeriod: periodForHour(new Date().getHours()) });
@@ -85,7 +84,7 @@ export default function SessionsPage() {
           <CardHeader title="Recent Sessions" />
           {list.isPending ? <div className="space-y-3 p-5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14" />)}</div>
             : list.isError ? <ErrorState message={messageOf(list.error)} onRetry={() => list.refetch()} />
-            : list.data.items.length === 0 ? <EmptyState icon={Clock} title="No sessions yet" message="Save a session to reuse its context when generating recommendations." />
+            : list.data.items.length === 0 ? <EmptyState icon={Clock} title="No sessions yet" message="Log how much time, energy and focus you have for a work session." />
             : (
               <>
                 <ul className="divide-y divide-line px-5 pt-2">
@@ -94,7 +93,6 @@ export default function SessionsPage() {
                       <span className={cn('mt-1.5 h-3 w-3 shrink-0 rounded-full', DOT[s.energyLevel])} role="img" aria-label={`${s.energyLevel} energy`} />
                       <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{formatDateTime(s.sessionDateTime)}</p><p className="text-xs text-muted">{s.availableTimeMinutes} min · {s.energyLevel} · {s.focusLevel} · {s.currentTimePeriod}</p></div>
                       <div className="flex shrink-0 gap-0.5">
-                        <button type="button" className="rounded p-1.5 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Use this session for recommendations" title="Use for recommendations" onClick={() => navigate(`/recommendations?session=${s.id}`)}><Sparkles className="h-4 w-4" /></button>
                         <button type="button" className="rounded p-1.5 text-muted hover:bg-surface-2 hover:text-ink" aria-label={`Edit session ${formatDateTime(s.sessionDateTime)}`} onClick={() => setEditing(s)}><Pencil className="h-4 w-4" /></button>
                         <button type="button" className="rounded p-1.5 text-terracotta hover:bg-terracotta-soft" aria-label={`Delete session ${formatDateTime(s.sessionDateTime)}`} onClick={() => setDeleting(s)}><Trash2 className="h-4 w-4" /></button>
                       </div>
@@ -104,7 +102,7 @@ export default function SessionsPage() {
               </>)}
         </Card>
       </div>
-      <ConfirmDialog open={!!deleting} title="Delete session?" message="Recommendation history that used this session keeps its own copy of the context." loading={del.isPending} onConfirm={confirmDelete} onCancel={() => setDeleting(null)} />
+      <ConfirmDialog open={!!deleting} title="Delete session?" message="This only removes the saved session. Your tasks and plan are not affected." loading={del.isPending} onConfirm={confirmDelete} onCancel={() => setDeleting(null)} />
     </>
   );
 }
